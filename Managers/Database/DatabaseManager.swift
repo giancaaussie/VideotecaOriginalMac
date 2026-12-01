@@ -22,24 +22,15 @@ class DatabaseManager: ObservableObject {
     // MARK: - Initialization
 
     init() throws {
-        // Create database in app support directory
-        let appSupport = try FileManager.default.url(
-            for: .applicationSupportDirectory,
-            in: .userDomainMask,
-            appropriateFor: nil,
-            create: true
-        )
-        // Use bundle identifier as the folder name
-        let bundleID = Bundle.main.bundleIdentifier ?? About.bundleIdentifier
-        let appDirectory = appSupport.appendingPathComponent(bundleID, isDirectory: true)
+        // Database lives in ~/Library/Application Support/Videoteca/videoteca.db
+        let appDirectory = AppInfo.dataDirectory
 
         // Create directory if it doesn't exist
         try FileManager.default.createDirectory(at: appDirectory,
                                                 withIntermediateDirectories: true,
                                                 attributes: nil)
 
-        let dbFilename = bundleID.hasSuffix(".debug") ? "petrichor-debug.db" : "petrichor.db"
-        dbPath = appDirectory.appendingPathComponent(dbFilename).path
+        dbPath = appDirectory.appendingPathComponent(AppInfo.databaseFilename).path
 
         // Configure database before creating the queue
         var config = Configuration()

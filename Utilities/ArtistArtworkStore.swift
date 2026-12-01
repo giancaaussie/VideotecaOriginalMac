@@ -7,14 +7,10 @@ import GRDB
 /// rebuilds can restore `artists.artwork_data` instead of leaving it NULL.
 enum ArtistArtworkStore {
     private static let folderName = "ArtistArtwork"
-    private static let ioQueue = DispatchQueue(label: "org.Petrichor.artistArtwork", qos: .utility)
+    private static let ioQueue = DispatchQueue(label: "cl.gianca.videoteca.artistArtwork", qos: .utility)
 
     private static var directory: URL? {
-        let bundleID = Bundle.main.bundleIdentifier ?? About.bundleIdentifier
-        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-        guard let appSupport else { return nil }
-        let url = appSupport.appendingPathComponent(bundleID, isDirectory: true)
-            .appendingPathComponent(folderName, isDirectory: true)
+        let url = AppInfo.dataDirectory.appendingPathComponent(folderName, isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url
     }

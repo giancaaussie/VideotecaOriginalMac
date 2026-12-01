@@ -53,14 +53,29 @@ enum AppInfo {
         Bundle.main.bundleIdentifier ?? About.bundleIdentifier
     }
 
+    /// `~/Library/Application Support/Videoteca` (or `Videoteca Debug` for dev builds):
+    /// the database, artist photos, playback session and logs all live here.
+    static var dataDirectory: URL {
+        let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
+        let url = root.appendingPathComponent(isProductionBuild ? "Videoteca" : "Videoteca Debug", isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    /// `videoteca.db` (or `videoteca-debug.db`).
+    static var databaseFilename: String {
+        isProductionBuild ? "videoteca.db" : "videoteca-debug.db"
+    }
+
     /// The app's registered URL scheme from Info.plist
-    /// "petrichor-debug" for dev build and "petrichor" for prod
+    /// "videoteca-debug" for dev build and "videoteca" for prod
     static var urlScheme: String {
         let types = Bundle.main.infoDictionary?["CFBundleURLTypes"] as? [[String: Any]]
         let scheme = types?
             .compactMap { ($0["CFBundleURLSchemes"] as? [String])?.first }
             .first
-        return scheme ?? "petrichor"
+        return scheme ?? "videoteca"
     }
     
     // MARK: - Networking
@@ -118,7 +133,7 @@ enum AppInfo {
     }
 
     /// Whether this is the real shipping app, as opposed to a dev build running
-    /// under `org.Petrichor.debug`. Unlike `isDebugBuild` this isn't compile-time:
+    /// under `cl.gianca.videoteca.debug`. Unlike `isDebugBuild` this isn't compile-time:
     /// `build-installer.sh --dev` produces an optimized Release build that still
     /// uses the dev bundle identifier, and therefore its own library data.
     static var isProductionBuild: Bool {

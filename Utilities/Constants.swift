@@ -97,7 +97,9 @@ enum Icons {
 // MARK: - About
 
 enum About {
-    static let bundleIdentifier = "org.Petrichor"
+    static let bundleIdentifier = "cl.gianca.videoteca"
+    /// Identity this library used before the Videoteca migration; read once to carry data over.
+    static let legacyBundleIdentifier = "org.Petrichor"
     static let appTitle = "Videoteca"
     static let appSubtitle = "Tu música local, sin conexión, en el Mac"
     static let appWebsite = "https://petrichor.page"
@@ -114,7 +116,7 @@ enum About {
 // MARK: - Audio File Formats
 
 enum AudioFormat {
-    // The formats Petrichor imports and plays: the engine's real decode
+    // The formats Videoteca imports and plays: the engine's real decode
     // capability, so this cannot drift from what actually plays, minus the two
     // exclusion lists below.
     static let supportedFormats: [SupportedAudioFormat] = {

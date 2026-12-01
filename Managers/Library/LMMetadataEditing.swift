@@ -7,7 +7,7 @@ extension LibraryManager {
         var failures: [(track: Track, message: String)]
     }
 
-    /// Writes only the provided fields to each file, then syncs petrichor.db and UI caches.
+    /// Writes only the provided fields to each file, then syncs videoteca.db and UI caches.
     func saveEditedMetadata(
         tracks: [Track],
         fields: MetadataTagWriter.Fields,

@@ -9,7 +9,7 @@
 /* Begin PBXBuildFile section */
 		552CE3E52FE3263900A5C93D /* Crescendo in Frameworks */ = {isa = PBXBuildFile; productRef = 552CE3E42FE3263900A5C93D /* Crescendo */; };
 		56E1D0EA2DB45B1A005F7001 /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 56E1D0EA2DB45B1A005F7002 /* WebKit.framework */; };
-		5590877F2DE0C078009E7719 /* PetrichorApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5590877E2DE0C078009E7719 /* PetrichorApp.swift */; };
+		5590877F2DE0C078009E7719 /* VideotecaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5590877E2DE0C078009E7719 /* VideotecaApp.swift */; };
 		55B0DEC12DE3A58400A41ED9 /* GRDB in Frameworks */ = {isa = PBXBuildFile; productRef = 55B0DEC02DE3A58400A41ED9 /* GRDB */; };
 		55D673CF2E42CEA50095A358 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 55D673CE2E42CEA50095A358 /* Sparkle */; };
 /* End PBXBuildFile section */
@@ -20,7 +20,7 @@
 		550F4A3F2DB4786F005F794E /* .gitignore */ = {isa = PBXFileReference; lastKnownFileType = text; path = .gitignore; sourceTree = "<group>"; };
 		55593A412DE019E400640247 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
 		55613A822E04A7230000E217 /* .swiftlint.yml */ = {isa = PBXFileReference; lastKnownFileType = text.yaml; path = .swiftlint.yml; sourceTree = "<group>"; };
-		5590877E2DE0C078009E7719 /* PetrichorApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PetrichorApp.swift; sourceTree = "<group>"; };
+		5590877E2DE0C078009E7719 /* VideotecaApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideotecaApp.swift; sourceTree = "<group>"; };
 		55FB816B2EC22E6E008321CA /* ACKNOWLEDGEMENTS.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = ACKNOWLEDGEMENTS.md; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -126,7 +126,7 @@
 				55613A822E04A7230000E217 /* .swiftlint.yml */,
 				55593A412DE019E400640247 /* README.md */,
 				55FB816B2EC22E6E008321CA /* ACKNOWLEDGEMENTS.md */,
-				5590877E2DE0C078009E7719 /* PetrichorApp.swift */,
+				5590877E2DE0C078009E7719 /* VideotecaApp.swift */,
 				550F4A0E2DB45B1A005F794E /* Petrichor Dev.app */,
 			);
 			sourceTree = "<group>";
@@ -221,7 +221,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				5590877F2DE0C078009E7719 /* PetrichorApp.swift in Sources */,
+				5590877F2DE0C078009E7719 /* VideotecaApp.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -386,8 +386,8 @@
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = "Development Build";
-				PETRICHOR_URL_SCHEME = "petrichor-debug";
-				PRODUCT_BUNDLE_IDENTIFIER = org.Petrichor.debug;
+				VIDEOTECA_URL_SCHEME = "videoteca-debug";
+				PRODUCT_BUNDLE_IDENTIFIER = cl.gianca.videoteca.debug;
 				PRODUCT_MODULE_NAME = Petrichor;
 				PRODUCT_NAME = Videoteca;
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -438,8 +438,8 @@
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 1.7.3;
 				"OTHER_CODE_SIGN_FLAGS[sdk=*]" = "--timestamp";
-				PETRICHOR_URL_SCHEME = petrichor;
-				PRODUCT_BUNDLE_IDENTIFIER = org.Petrichor;
+				VIDEOTECA_URL_SCHEME = videoteca;
+				PRODUCT_BUNDLE_IDENTIFIER = cl.gianca.videoteca;
 				PRODUCT_NAME = Videoteca;
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				REGISTER_APP_GROUPS = YES;
@@ -545,8 +545,8 @@
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = "Development Build";
 				"OTHER_CODE_SIGN_FLAGS[sdk=*]" = "--timestamp";
-				PETRICHOR_URL_SCHEME = "petrichor-debug";
-				PRODUCT_BUNDLE_IDENTIFIER = org.Petrichor.debug;
+				VIDEOTECA_URL_SCHEME = "videoteca-debug";
+				PRODUCT_BUNDLE_IDENTIFIER = cl.gianca.videoteca.debug;
 				PRODUCT_MODULE_NAME = Petrichor;
 				PRODUCT_NAME = Videoteca;
 				PROVISIONING_PROFILE_SPECIFIER = "";

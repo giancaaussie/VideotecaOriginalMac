@@ -327,19 +327,11 @@ final class Logger {
 private final class LogFileManager {
     private let maxLogAge: TimeInterval = 7 * 24 * 60 * 60 // 7 days
     private let logFileName: String = {
-        let bundleID = Bundle.main.bundleIdentifier ?? About.bundleIdentifier
-        return bundleID.hasSuffix(".debug") ? "petrichor-debug.log" : "petrichor.log"
+        AppInfo.isProductionBuild ? "videoteca.log" : "videoteca-debug.log"
     }()
     
     private var logFileURL: URL? {
-        guard let supportDirectory = FileManager.default.urls(
-            for: .applicationSupportDirectory,
-            in: .userDomainMask
-        ).first else { return nil }
-        
-        let bundleID = Bundle.main.bundleIdentifier ?? About.bundleIdentifier
-        let appDirectory = supportDirectory.appendingPathComponent(bundleID)
-        let logsDirectory = appDirectory.appendingPathComponent("Logs")
+        let logsDirectory = AppInfo.dataDirectory.appendingPathComponent("Logs")
         
         return logsDirectory.appendingPathComponent(logFileName)
     }

@@ -3,7 +3,9 @@ import Security
 
 enum KeychainManager {
     enum Keys {
-        static let lastfmSessionKey = "org.Petrichor.lastfm.sessionKey"
+        static let lastfmSessionKey = "cl.gianca.videoteca.lastfm.sessionKey"
+        /// Pre-migration names, read once and copied to the current key.
+        static let legacy = [lastfmSessionKey: "org.Petrichor.lastfm.sessionKey"]
     }
     
     // MARK: - Save
@@ -39,6 +41,14 @@ enum KeychainManager {
     // MARK: - Retrieve
     
     static func retrieve(key: String) -> String? {
+        if let value = retrieveRaw(key: key) { return value }
+        // Carry a Last.fm session over from the pre-Videoteca key without deleting it.
+        guard let legacyKey = Keys.legacy[key], let value = retrieveRaw(key: legacyKey) else { return nil }
+        save(key: key, value: value)
+        return value
+    }
+
+    private static func retrieveRaw(key: String) -> String? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrAccount as String: key,

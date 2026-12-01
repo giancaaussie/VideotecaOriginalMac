@@ -2,17 +2,11 @@ import Foundation
 
 final class PlaybackSessionStore {
     private let fileURL: URL?
-    private let queue = DispatchQueue(label: "org.petrichor.playback-session", qos: .utility)
+    private let queue = DispatchQueue(label: "cl.gianca.videoteca.playback-session", qos: .utility)
 
     init() {
         do {
-            let root = try FileManager.default.url(
-                for: .applicationSupportDirectory,
-                in: .userDomainMask,
-                appropriateFor: nil,
-                create: true
-            )
-            let directory = root.appendingPathComponent(AppInfo.bundleIdentifier, isDirectory: true)
+            let directory = AppInfo.dataDirectory
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             fileURL = directory.appendingPathComponent("playback-session.plist")
             // Retire the former UserDefaults persistence, including its artwork blob.

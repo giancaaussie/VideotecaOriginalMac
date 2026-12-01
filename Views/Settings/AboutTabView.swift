@@ -182,7 +182,7 @@ struct AboutTabView: View {
                 icon: Icons.globe,
                 title: "Website",
                 url: URL(string: About.appWebsite),
-                tooltip: "Visit petrichor.page"
+                tooltip: "Visit the project website"
             )
 
             FooterLink(
@@ -205,12 +205,7 @@ struct AboutTabView: View {
                 icon: "folder",
                 title: "App Data",
                 action: {
-                    let appDataURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
-                        .appendingPathComponent(Bundle.main.bundleIdentifier ?? About.bundleIdentifier)
-                    
-                    if let url = appDataURL {
-                        NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: url.path)
-                    }
+                    NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: AppInfo.dataDirectory.path)
                 },
                 tooltip: "Show app data directory in Finder"
             )

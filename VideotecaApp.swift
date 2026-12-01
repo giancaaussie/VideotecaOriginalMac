@@ -1,12 +1,14 @@
 import SwiftUI
 
 @main
-struct PetrichorApp: App {
+struct VideotecaApp: App {
     @StateObject private var appCoordinator: AppCoordinator
     @NSApplicationDelegateAdaptor(AppDelegate.self)
     var appDelegate
 
     init() {
+        // Before anything reads UserDefaults or opens the database.
+        LegacyDataMigrator.runIfNeeded()
         AppDelegate.registerUserDefaultsDefaults()
         _appCoordinator = StateObject(wrappedValue: AppCoordinator())
     }
@@ -104,7 +106,7 @@ struct PetrichorApp: App {
     }
 }
 
-extension PetrichorApp {
+extension VideotecaApp {
     // MARK: - App Menu Commands
     
     @CommandsBuilder

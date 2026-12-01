@@ -20,7 +20,7 @@ import AppKit
 final class MiniPlayerWindowManager: NSObject {
     static let shared = MiniPlayerWindowManager()
 
-    private static let frameKey = "PetrichorMiniPlayerWindow"
+    private static let frameKey = "VideotecaMiniPlayerWindow"
 
     private var window: NSWindow?
 
