@@ -137,10 +137,12 @@ struct HomeSidebarView: View {
                 .foregroundStyle(Color.accentColor)
                 .symbolRenderingMode(.hierarchical)
 
-            Text("VIDEOTECA")
-                .font(.system(size: 11, weight: .semibold, design: .rounded))
-                .tracking(1.6)
+            Text("VIDEOTECA ORIGINAL")
+                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                .tracking(0.6)
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
 
             Spacer(minLength: 0)
         }
