@@ -397,6 +397,7 @@ extension DatabaseManager {
 
         // Clean up orphaned entities (runs in its own dbQueue.write)
         try await cleanupOrphanedData()
+        ArtistArtworkStore.synchronize(with: dbQueue)
     }
 
     // MARK: - v9 Helpers

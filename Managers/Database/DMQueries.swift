@@ -695,7 +695,8 @@ extension DatabaseManager {
                     .fetchOne(db) else {
                     return (nil, nil)
                 }
-                return (artist.artworkData, artist.bio)
+                let artwork = artist.artworkData ?? ArtistArtworkStore.load(artistName: artist.name)
+                return (artwork, artist.bio)
             }
         } catch {
             Logger.error("Failed to get artist data: \(error)")

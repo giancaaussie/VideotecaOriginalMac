@@ -76,13 +76,14 @@ extension DatabaseManager {
                 }
 
                 return try ArtistInfo.fetchAll(db, sql: sql, arguments: [role]).map { info in
-                    // Always show stored artwork (online, bundled, or album-art fallback)
-                    // so every artist has a photo while better images load in the background.
+                    // Always show stored artwork (online, bundled, album-art fallback,
+                    // or the persistent ArtistArtwork folder) so every artist has a photo.
                     _ = isImageFetchEnabled
+                    let artwork = info.artworkData ?? ArtistArtworkStore.load(artistName: info.name)
                     return ArtistEntity(
                         name: info.name,
                         trackCount: info.trackCount,
-                        artworkData: info.artworkData
+                        artworkData: artwork
                     )
                 }
             }

@@ -142,7 +142,34 @@ struct LibraryView: View {
 
     // MARK: - Tracks List View
 
-    private var tracksListView: some View {
+    /// The Library "Artists" all-items pane is a photo grid, not a text-only track list.
+    private var showsArtistPhotoGrid: Bool {
+        libraryManager.globalSearchText.isEmpty
+            && selectedFilterType == .artists
+            && (selectedFilterItem == nil || selectedFilterItem?.isAllItem == true)
+    }
+
+    @ViewBuilder private var tracksListView: some View {
+        if showsArtistPhotoGrid {
+            EntityTypeView(filterType: .artists) { entity, _ in
+                selectArtistFromGrid(entity)
+            }
+        } else {
+            artistOrTracksList
+        }
+    }
+
+    private func selectArtistFromGrid(_ entity: any Entity) {
+        let item = LibraryFilterItem(
+            name: entity.name,
+            count: entity.trackCount,
+            filterType: .artists
+        )
+        selectedFilterItem = item
+        selectedSidebarItem = LibrarySidebarItem(filterItem: item)
+    }
+
+    private var artistOrTracksList: some View {
         VStack(alignment: .leading, spacing: 0) {
             // Header
             TrackListHeader(

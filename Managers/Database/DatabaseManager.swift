@@ -66,6 +66,13 @@ class DatabaseManager: ObservableObject {
 
         // Use migration system for both new and existing databases
         try DatabaseMigrator.migrate(dbQueue)
+
+        // Restore any photos wiped by a rebuild, then export the rest to disk
+        // off the current queue so opening the library stays snappy.
+        let queue = dbQueue
+        DispatchQueue.global(qos: .utility).async {
+            ArtistArtworkStore.synchronize(with: queue)
+        }
     }
 
     // MARK: - Database Maintenance

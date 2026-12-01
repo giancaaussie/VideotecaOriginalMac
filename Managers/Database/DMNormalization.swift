@@ -30,6 +30,7 @@ extension DatabaseManager {
 
         // Check cache first
         if let cached = cache?.artists[normalizedName] {
+            try restoreArtworkIfMissing(cached, in: db)
             return cached
         }
 
@@ -37,6 +38,7 @@ extension DatabaseManager {
         if let existing = try Artist
             .filter(Artist.Columns.normalizedName == normalizedName)
             .fetchOne(db) {
+            try restoreArtworkIfMissing(existing, in: db)
             cache?.artists[normalizedName] = existing
             return existing
         }
@@ -44,15 +46,30 @@ extension DatabaseManager {
         // Resolve a merged-away name to its canonical artist via alias (see DMMerge).
         if let alias = try ArtistAlias.filter(ArtistAlias.Columns.normalizedAlias == normalizedName).fetchOne(db),
            let canonical = try Artist.fetchOne(db, key: alias.canonicalArtistId) {
+            try restoreArtworkIfMissing(canonical, in: db)
             cache?.artists[normalizedName] = canonical
             return canonical
         }
 
         // Create new artist
         let artist = Artist(name: name)
+        try restoreArtworkIfMissing(artist, in: db)
         try artist.insert(db)
         cache?.artists[normalizedName] = artist
         return artist
+    }
+
+    /// Re-apply a photo saved on disk when the artist row has none (rebuilds, re-parses, new rows).
+    private func restoreArtworkIfMissing(_ artist: Artist, in db: Database) throws {
+        guard artist.artworkData == nil || artist.artworkData?.isEmpty == true,
+              let data = ArtistArtworkStore.load(artistName: artist.name) else { return }
+        artist.artworkData = data
+        if artist.imageSource == nil {
+            artist.imageSource = "cache"
+        }
+        if artist.id != nil {
+            try artist.update(db)
+        }
     }
 
     /// Process all artists for a track (artists, composers, album artists)

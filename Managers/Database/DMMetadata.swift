@@ -352,6 +352,10 @@ extension DatabaseManager {
                 try Artist
                     .filter(Artist.Columns.id == artistId)
                     .updateAll(db, assignments)
+
+                if let imageData, let artist = try Artist.filter(Artist.Columns.id == artistId).fetchOne(db) {
+                    ArtistArtworkStore.save(data: imageData, artistName: artist.name)
+                }
             }
         } catch {
             Logger.error("Failed to update artist info for ID \(artistId): \(error)")

@@ -145,6 +145,13 @@ struct LibrarySidebarView: View {
 
     // MARK: - Helper Methods
 
+    private func selectAllArtistsItem() {
+        let totalCount = libraryManager.totalTrackCount
+        let allItem = LibraryFilterItem.allItem(for: .artists, totalCount: totalCount)
+        selectedFilterItem = allItem
+        selectedSidebarItem = LibrarySidebarItem(allItemFor: .artists, count: totalCount)
+    }
+
     private func initializeSelection() {
         // When not in search mode and no selection exists, select the first item if available
         if selectedFilterItem == nil {
@@ -152,6 +159,9 @@ struct LibrarySidebarView: View {
                 // In search mode, we can still use the "All" item
                 let allItem = LibraryFilterItem.allItem(for: selectedFilterType, totalCount: libraryManager.searchResults.count)
                 selectedFilterItem = allItem
+            } else if selectedFilterType == .artists {
+                // Artists opens on the photo grid ("All"), not the first name in the list.
+                selectAllArtistsItem()
             } else if !filteredItems.isEmpty {
                 // Not in search mode, select the first available item
                 selectedFilterItem = filteredItems.first
@@ -230,6 +240,8 @@ struct LibrarySidebarView: View {
             let allItem = LibraryFilterItem.allItem(for: newType, totalCount: totalCount)
             selectedFilterItem = allItem
             selectedSidebarItem = LibrarySidebarItem(allItemFor: newType, count: totalCount)
+        } else if newType == .artists {
+            selectAllArtistsItem()
         } else if !filteredItems.isEmpty {
             // Not in search mode, select the first available item
             selectedFilterItem = filteredItems.first
