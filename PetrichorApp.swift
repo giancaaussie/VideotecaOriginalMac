@@ -58,6 +58,8 @@ struct PetrichorApp: App {
             
             // File Menu Commands
             fileMenuCommands()
+
+            trackMenuCommands()
             
             // Playback Menu
             playbackMenuCommands()
@@ -287,6 +289,18 @@ extension PetrichorApp {
         }
     }
     
+    // MARK: - Track Menu Commands
+
+    @CommandsBuilder
+    private func trackMenuCommands() -> some Commands {
+        CommandMenu(String(localized: "Tema")) {
+            Button("Editar MetaTags…") {
+                NotificationCenter.default.post(name: .editSelectedTrackMetadata, object: nil)
+            }
+            .keyboardShortcut("i", modifiers: [.command, .option])
+        }
+    }
+
     // MARK: - Playback Menu Commands
     
     @CommandsBuilder

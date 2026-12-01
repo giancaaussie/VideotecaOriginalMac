@@ -617,7 +617,7 @@ extension DatabaseManager {
 
     /// Gianca's Home sidebar: Artists, Albums, Decades, Years.
     /// Shared by first-run seeding, empty-table recovery, and the v15 migration.
-    static let defaultCategoryPins: [LibraryFilterType] = [.artists, .albums, .decades, .years]
+    static let defaultCategoryPins: [LibraryFilterType] = [.artists, .albums, .genres, .decades, .years]
 
     static func insertDefaultCategoryPins(in db: Database, startingAt sortOrder: Int) throws {
         for (offset, filterType) in defaultCategoryPins.enumerated() {

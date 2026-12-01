@@ -195,6 +195,10 @@ struct HomeView: View {
         switch pin.filterType {
         case .artists: return libraryManager.artistCount
         case .albums: return libraryManager.cachedAlbumEntities.count
+        case .genres:
+            return libraryManager.getLibraryFilterItemsFromDatabase(for: .genres)
+                .filter { $0.name != LibraryFilterType.genres.unknownPlaceholder }
+                .count
         default: return 0
         }
     }

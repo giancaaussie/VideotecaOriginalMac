@@ -320,6 +320,9 @@ extension Notification.Name {
     static let focusSearchField = Notification.Name("FocusSearchField")
 
     static let toggleImmersivePlayer = Notification.Name("ToggleImmersivePlayer")
+    static let editTrackMetadata = Notification.Name("EditTrackMetadata")
+    static let editSelectedTrackMetadata = Notification.Name("EditSelectedTrackMetadata")
+    static let trackTableSelectionDidChange = Notification.Name("TrackTableSelectionDidChange")
 }
 
 // MARK: - Icon Helpers

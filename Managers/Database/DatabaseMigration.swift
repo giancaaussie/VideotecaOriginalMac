@@ -303,8 +303,30 @@ enum DatabaseMigrator {
             Logger.info("v14_reparse_artist_ampersands: flagged for background artist rebuild")
         }
 
-        // MARK: - Future Migrations
-        // Add new migrations here as: migrator.registerMigration("v15_description") { db in ... }
+        // MARK: - v15: Pin Géneros on Home without wiping the user's existing pins
+        migrator.registerMigration("v15_pin_genres_category") { db in
+            let alreadyPinned = try PinnedItem
+                .filter(PinnedItem.Columns.itemType == PinnedItem.ItemType.category.rawValue)
+                .filter(PinnedItem.Columns.filterType == LibraryFilterType.genres.rawValue)
+                .fetchCount(db)
+            guard alreadyPinned == 0 else { return }
+
+            let albumsOrder = try PinnedItem
+                .filter(PinnedItem.Columns.itemType == PinnedItem.ItemType.category.rawValue)
+                .filter(PinnedItem.Columns.filterType == LibraryFilterType.albums.rawValue)
+                .fetchOne(db)
+                .map(\.sortOrder)
+
+            let insertAt = (albumsOrder ?? -1) + 1
+            try db.execute(
+                sql: "UPDATE pinned_items SET sort_order = sort_order + 1 WHERE sort_order >= ?",
+                arguments: [insertAt]
+            )
+            var item = PinnedItem(categoryType: .genres)
+            item.sortOrder = insertAt
+            try item.insert(db)
+            Logger.info("v15_pin_genres_category: pinned Géneros at sort_order \(insertAt)")
+        }
 
         return migrator
     }

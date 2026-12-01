@@ -19,6 +19,7 @@ enum TrackContextMenu {
 
         // Add info item
         items.append(createShowInfoItem(for: track))
+        items.append(createEditMetadataItem(for: [track]))
         
         items.append(createRevealInFinderItem(for: track))
         
@@ -66,6 +67,8 @@ enum TrackContextMenu {
         ))
         
         items.append(.divider)
+        items.append(createEditMetadataItem(for: tracks))
+        items.append(.divider)
         
         items.append(contentsOf: createBulkPlaylistItems(
             for: tracks,
@@ -84,6 +87,7 @@ enum TrackContextMenu {
         
         // Add info item
         items.append(createShowInfoItem(for: track))
+        items.append(createEditMetadataItem(for: [track]))
         
         items.append(createRevealInFinderItem(for: track))
         
@@ -169,6 +173,16 @@ enum TrackContextMenu {
         return items
     }
     
+    private static func createEditMetadataItem(for tracks: [Track]) -> ContextMenuItem {
+        .button(title: String(localized: "Editar MetaTags…"), icon: "tag") {
+            NotificationCenter.default.post(
+                name: .editTrackMetadata,
+                object: nil,
+                userInfo: ["tracks": tracks]
+            )
+        }
+    }
+
     private static func createShowInfoItem(for track: Track) -> ContextMenuItem {
         .button(title: String(localized: "Show Info"), icon: Icons.infoCircle) {
             NotificationCenter.default.post(

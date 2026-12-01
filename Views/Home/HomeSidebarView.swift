@@ -31,7 +31,7 @@ struct HomeSidebarView: View {
             videotecaHeader
 
             ScrollView(.vertical) {
-                LazyVStack(alignment: .leading, spacing: 2) {
+                LazyVStack(alignment: .leading, spacing: 7) {
                     if !exploreItems.isEmpty {
                         sectionLabel(String(localized: "EXPLORAR"))
                         ForEach(exploreItems) { item in
@@ -41,7 +41,7 @@ struct HomeSidebarView: View {
 
                     if !libraryItems.isEmpty {
                         sectionLabel(String(localized: "BIBLIOTECA"))
-                            .padding(.top, exploreItems.isEmpty ? 0 : 8)
+                            .padding(.top, exploreItems.isEmpty ? 0 : 16)
 
                         ForEach(Array(libraryItems.enumerated()), id: \.element.id) { index, item in
                             row(for: item, isDraggable: index >= 1)
@@ -153,8 +153,8 @@ struct HomeSidebarView: View {
             .tracking(0.8)
             .foregroundStyle(.secondary)
             .padding(.horizontal, 10)
-            .padding(.top, 10)
-            .padding(.bottom, 4)
+            .padding(.top, 12)
+            .padding(.bottom, 6)
     }
 
     @ViewBuilder
@@ -257,6 +257,10 @@ struct HomeSidebarView: View {
         switch pinnedItem.filterType {
         case .artists: return libraryManager.artistCount
         case .albums: return libraryManager.albumCount
+        case .genres:
+            return libraryManager.getLibraryFilterItemsFromDatabase(for: .genres)
+                .filter { $0.name != LibraryFilterType.genres.unknownPlaceholder }
+                .count
         default: return 0
         }
     }
@@ -367,7 +371,7 @@ private struct HomeSidebarRow: View {
             iconBadge
 
             Text(item.title)
-                .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                .font(.system(size: 15, weight: isSelected ? .semibold : .medium))
                 .foregroundStyle(isSelected ? Color.white : Color.primary)
                 .lineLimit(1)
 
@@ -375,13 +379,19 @@ private struct HomeSidebarRow: View {
 
             if let count = item.count {
                 Text(count, format: .number.grouping(.automatic))
-                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
                     .monospacedDigit()
-                    .foregroundStyle(isSelected ? Color.white.opacity(0.80) : Color.secondary.opacity(0.90))
+                    .foregroundStyle(isSelected ? Color.white.opacity(0.85) : Color.secondary)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(
+                        Capsule()
+                            .fill(isSelected ? Color.white.opacity(0.18) : Color.primary.opacity(0.06))
+                    )
             }
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 7)
+        .padding(.vertical, 10)
         .contentShape(Rectangle())
         .background(rowBackground)
         .accessibilityElement(children: .combine)
@@ -406,12 +416,12 @@ private struct HomeSidebarRow: View {
                     Image(systemName: icon)
                 }
             }
-            .font(.system(size: 12, weight: .semibold))
+            .font(.system(size: 16, weight: .semibold))
             .foregroundStyle(isSelected ? Color.white : Color.accentColor)
             .symbolRenderingMode(.hierarchical)
-            .frame(width: 22, height: 22)
+            .frame(width: 32, height: 32)
             .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(isSelected ? Color.white.opacity(0.18) : Color.accentColor.opacity(0.14))
             )
         }

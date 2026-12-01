@@ -197,8 +197,11 @@ struct EntityTypeView: View {
         case .genres, .decades, .years:
             let items = await libraryManager.libraryFilterItems(for: filterType)
             guard !Task.isCancelled else { return }
+            let visibleItems = filterType == .genres
+                ? items.filter { $0.name != filterType.unknownPlaceholder }
+                : items
             categoryEntities = sortedCategories(
-                items.map { CategoryEntity(name: $0.name, trackCount: $0.count, filterType: filterType) }
+                visibleItems.map { CategoryEntity(name: $0.name, trackCount: $0.count, filterType: filterType) }
             )
         }
     }

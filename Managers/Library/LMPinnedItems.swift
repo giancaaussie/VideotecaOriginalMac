@@ -228,7 +228,12 @@ extension LibraryManager {
         // them, and on a cold cache this is a full aggregation over the library.
         for item in items where item.itemType == .category {
             guard let id = item.id, let filterType = item.filterType else { continue }
-            counts[id] = await libraryFilterItems(for: filterType).count
+            let items = await libraryFilterItems(for: filterType)
+            if filterType == .genres {
+                counts[id] = items.filter { $0.name != filterType.unknownPlaceholder }.count
+            } else {
+                counts[id] = items.count
+            }
         }
 
         // `cachedLibraryCategories` is MainActor-serialized; keep all access to it there.

@@ -85,6 +85,8 @@ struct ContentView: View {
     @State private var genreSelectedSidebarItem: LibrarySidebarItem?
     @State private var genrePendingFilter: LibraryFilterRequest?
     @State private var pendingHomeFilter: LibraryFilterRequest?
+    @State private var metadataEditorRequest: MetadataEditorRequest?
+    @State private var lastSelectedTracks: [Track] = []
     
     @ObservedObject private var notificationManager = NotificationManager.shared
 
@@ -152,6 +154,9 @@ struct ContentView: View {
             genrePendingFilter: $genrePendingFilter,
             pendingHomeFilter: $pendingHomeFilter,
             selectedHomeSidebarItem: $selectedHomeSidebarItem,
+            metadataEditorRequest: $metadataEditorRequest,
+            lastSelectedTracks: $lastSelectedTracks,
+            currentTrack: playbackManager.currentTrack,
             showTrackDetail: showTrackDetail
         )
         .onChange(of: playbackManager.currentTrack?.id) { oldId, _ in
@@ -183,7 +188,7 @@ struct ContentView: View {
             }
         }
         .onChange(of: selectedTab) { _, newValue in
-            if newValue == .library {
+            if newValue == .library || newValue == .genres {
                 selectedTab = .home
             }
         }
@@ -248,6 +253,10 @@ struct ContentView: View {
         }
         .sheet(item: $libraryManager.pendingMergeRequest) { request in
             MergeEntitySheet(request: request)
+                .environmentObject(libraryManager)
+        }
+        .sheet(item: $metadataEditorRequest) { request in
+            EditMetadataSheet(tracks: request.tracks, onDismiss: { metadataEditorRequest = nil })
                 .environmentObject(libraryManager)
         }
         .onReceive(NotificationCenter.default.publisher(for: .importPlaylists)) { _ in
@@ -443,7 +452,7 @@ struct ContentView: View {
     // MARK: - Event Handlers
 
     private func handleOnAppear() {
-        if selectedTab == .library {
+        if selectedTab == .library || selectedTab == .genres {
             selectedTab = .home
         }
         if !libraryFilterType.isShownInLibrarySidebar {
@@ -564,18 +573,7 @@ struct ContentView: View {
 
 private extension ContentView {
     @ToolbarContentBuilder var toolbarContent: some ToolbarContent {
-        ToolbarItem(placement: .principal) {
-            TabbedButtons(
-                items: Sections.visibleTabs(showFolders: showFoldersTab),
-                selection: $selectedTab,
-                animation: .transform,
-                isDisabled: false
-            )
-        }
-
-        // Do not remove this spacer, it allows
-        // for pushing toolbar items below to the
-        // right-edge of window frame on macOS 14.x
+        // The Inicio / Géneros tab switcher is hidden: everything lives on Home.
         ToolbarItem { Spacer() }
 
         ToolbarItem(placement: .confirmationAction) {
@@ -600,15 +598,7 @@ private extension ContentView {
 
     @available(macOS 26.0, *)
     @ToolbarContentBuilder var modernToolbarContent: some ToolbarContent {
-        ToolbarItem(placement: .principal) {
-            TabbedButtons(
-                items: Sections.visibleTabs(showFolders: showFoldersTab),
-                selection: $selectedTab,
-                style: .modern,
-                animation: .transform,
-                isDisabled: false
-            )
-        }
+        ToolbarItem { Spacer() }
 
         ToolbarItem(placement: .confirmationAction) {
             NotificationTray()
@@ -644,6 +634,9 @@ extension View {
         genrePendingFilter: Binding<LibraryFilterRequest?>,
         pendingHomeFilter: Binding<LibraryFilterRequest?>,
         selectedHomeSidebarItem: Binding<HomeSidebarItem?>,
+        metadataEditorRequest: Binding<MetadataEditorRequest?>,
+        lastSelectedTracks: Binding<[Track]>,
+        currentTrack: Track?,
         showTrackDetail: @escaping (Track) -> Void
     ) -> some View {
         self
@@ -659,20 +652,33 @@ extension View {
                         albumId: notification.userInfo?["albumId"] as? Int64
                     )
                     withAnimation(.easeInOut(duration: AnimationDuration.standardDuration)) {
-                        if filterType == .genres {
-                            selectedTab.wrappedValue = .genres
-                            genrePendingFilter.wrappedValue = request
-                        } else {
-                            // Artists, albums, decades and years live on Home now.
-                            selectedTab.wrappedValue = .home
-                            pendingHomeFilter.wrappedValue = request
-                        }
+                        // Artists, albums, genres, decades and years all live on Home.
+                        selectedTab.wrappedValue = .home
+                        pendingHomeFilter.wrappedValue = request
                     }
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("ShowTrackInfo"))) { notification in
                 if let track = notification.userInfo?["track"] as? Track {
                     showTrackDetail(track)
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .editTrackMetadata)) { notification in
+                if let tracks = notification.userInfo?["tracks"] as? [Track], !tracks.isEmpty {
+                    metadataEditorRequest.wrappedValue = MetadataEditorRequest(tracks: tracks)
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .trackTableSelectionDidChange)) { notification in
+                lastSelectedTracks.wrappedValue = notification.userInfo?["tracks"] as? [Track] ?? []
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .editSelectedTrackMetadata)) { _ in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                    guard metadataEditorRequest.wrappedValue == nil else { return }
+                    if !lastSelectedTracks.wrappedValue.isEmpty {
+                        metadataEditorRequest.wrappedValue = MetadataEditorRequest(tracks: lastSelectedTracks.wrappedValue)
+                    } else if let track = currentTrack {
+                        metadataEditorRequest.wrappedValue = MetadataEditorRequest(tracks: [track])
+                    }
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("OpenSettings"))) { _ in

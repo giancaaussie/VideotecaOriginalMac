@@ -130,8 +130,24 @@ struct TrackTableView: View {
                 )
             }
             .onChange(of: selection) { oldValue, newValue in
+                let selectedTracks = displayedTracks.filter { newValue.contains($0.id) }
+                NotificationCenter.default.post(
+                    name: .trackTableSelectionDidChange,
+                    object: nil,
+                    userInfo: ["tracks": selectedTracks]
+                )
                 guard oldValue != newValue, !newValue.isEmpty else { return }
                 isTableFocused = true
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .editSelectedTrackMetadata)) { _ in
+                let selectedTracks = displayedTracks.filter { selection.contains($0.id) }
+                if !selectedTracks.isEmpty {
+                    NotificationCenter.default.post(
+                        name: .editTrackMetadata,
+                        object: nil,
+                        userInfo: ["tracks": selectedTracks]
+                    )
+                }
             }
             .onChange(of: sortedTracks) {
                 rebuildArtistTrackSections()
