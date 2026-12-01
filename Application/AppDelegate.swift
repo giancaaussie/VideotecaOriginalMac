@@ -74,6 +74,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         VideotecaServerManager.shared.stopIfLaunched()
+        GiancapaloozaServerManager.shared.stopIfLaunched()
         Logger.info("App is terminating...")
 
         // Stop audio playback gracefully to prevent clicks/pops

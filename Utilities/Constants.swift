@@ -43,6 +43,7 @@ enum Icons {
     
     // UI Elements
     static let sparkles = "sparkles"
+    static let ticketFill = "ticket.fill"
     static let settings = "gear"
     static let edit = "square.and.pencil"
     static let magnifyingGlass = "magnifyingglass"

@@ -30,12 +30,15 @@ struct HomeSidebarItem: SidebarItem {
     /// The always-present rows; everything below is a pin, including Artists and Albums.
     enum HomeItemType: CaseIterable {
         case discover
+        case giancapalooza
         case tracks
 
         var stableID: UUID {
             switch self {
             case .discover:
                 return makeStableID("00000000-0000-0000-0000-000000000000")
+            case .giancapalooza:
+                return makeStableID("00000000-0000-0000-0000-00000000000A")
             case .tracks:
                 return makeStableID("00000000-0000-0000-0000-000000000001")
             }
@@ -51,6 +54,7 @@ struct HomeSidebarItem: SidebarItem {
         var title: String {
             switch self {
             case .discover: return String(localized: "Descubrir")
+            case .giancapalooza: return String(localized: "Giancapalooza")
             case .tracks: return String(localized: "Temas")
             }
         }
@@ -58,6 +62,7 @@ struct HomeSidebarItem: SidebarItem {
         var icon: String {
             switch self {
             case .discover: return Icons.sparkles
+            case .giancapalooza: return Icons.ticketFill
             case .tracks: return Icons.musicNote
             }
         }
@@ -74,7 +79,7 @@ struct HomeSidebarItem: SidebarItem {
         self.title = type.title
         self.icon = type.icon
         self.subtitle = nil
-        // Discover has no count; Temas shows the library size as a trailing badge.
+        // Discover and Giancapalooza have no count; Temas shows the library size.
         self.count = (type == .tracks) ? trackCount : nil
     }
 

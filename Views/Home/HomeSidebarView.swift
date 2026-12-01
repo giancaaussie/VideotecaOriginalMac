@@ -15,15 +15,18 @@ struct HomeSidebarView: View {
     @State private var dropTargetItemID: UUID?
 
     private var fixedItemCount: Int {
-        libraryManager.hasLocalMusic ? HomeSidebarItem.HomeItemType.allCases.count : 0
+        allItems.filter {
+            if case .fixed = $0.source { return true }
+            return false
+        }.count
     }
 
     private var exploreItems: [HomeSidebarItem] {
-        allItems.filter { $0.type == .discover }
+        allItems.filter { $0.type == .discover || $0.type == .giancapalooza }
     }
 
     private var libraryItems: [HomeSidebarItem] {
-        allItems.filter { $0.type != .discover }
+        allItems.filter { $0.type != .discover && $0.type != .giancapalooza }
     }
 
     var body: some View {
@@ -229,16 +232,13 @@ struct HomeSidebarView: View {
             return HomeSidebarItem(pinnedItem: pinnedItem, trackCount: cachedCount, playlist: playlist)
         }
 
-        if !libraryManager.hasLocalMusic {
-            allItems = pinnedSidebarItems
-            restoreSelection(defaultType: .discover)
-            return
-        }
-
         var items: [HomeSidebarItem] = [
             HomeSidebarItem(type: .discover),
-            HomeSidebarItem(type: .tracks, trackCount: libraryManager.totalTrackCount)
+            HomeSidebarItem(type: .giancapalooza)
         ]
+        if libraryManager.hasLocalMusic {
+            items.append(HomeSidebarItem(type: .tracks, trackCount: libraryManager.totalTrackCount))
+        }
         items.append(contentsOf: pinnedSidebarItems)
 
         allItems = items

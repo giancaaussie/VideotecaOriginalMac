@@ -61,6 +61,8 @@ struct HomeView: View {
                             switch type {
                             case .discover:
                                 discoverView
+                            case .giancapalooza:
+                                GiancapaloozaView()
                             case .tracks:
                                 tracksView
                             }
