@@ -13,7 +13,7 @@ struct HomeSidebarView: View {
     @State private var hoveredItemID: UUID?
     @State private var draggedItemID: UUID?
     @State private var dropTargetItemID: UUID?
-    @ObservedObject private var downloader = VideotecaServerManager.shared
+    @ObservedObject private var downloader = DownloaderStore.shared
 
     private var fixedItemCount: Int {
         allItems.filter {

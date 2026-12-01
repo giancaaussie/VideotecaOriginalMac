@@ -79,8 +79,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         TrackTrashKeyMonitor.shared.uninstall()
-        VideotecaServerManager.shared.stopIfLaunched()
-        GiancapaloozaServerManager.shared.stopIfLaunched()
+        DownloaderStore.shared.stop()
         Logger.info("App is terminating...")
 
         // Stop audio playback gracefully to prevent clicks/pops
@@ -177,11 +176,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
         // upstream Petrichor releases over this build.
         UserDefaults.standard.set(false, forKey: "automaticUpdatesEnabled")
         Logger.info("Skipping Sparkle updater so upstream Petrichor cannot replace Videoteca")
-
-        // Warm the embedded Giancapalooza server so the page is ready on first open.
-        Task { @MainActor in
-            GiancapaloozaServerManager.shared.prepare()
-        }
         
         Logger.info("App finished launching")
     }

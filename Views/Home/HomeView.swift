@@ -113,7 +113,7 @@ struct HomeView: View {
                         .zIndex(1)
                 }
 
-                // Keep the embed's WKWebView alive across sidebar changes.
+                // Keep Giancapalooza (served in-process, no local server) alive across sidebar changes.
                 GiancapaloozaView()
                     .opacity(isGiancapaloozaSelected && homeDetail == nil ? 1 : 0)
                     .allowsHitTesting(isGiancapaloozaSelected && homeDetail == nil)
@@ -127,8 +127,7 @@ struct HomeView: View {
                     .zIndex(isDownloaderSelected && homeDetail == nil ? 3 : 0)
         }
         .onAppear {
-            GiancapaloozaServerManager.shared.prepare()
-            VideotecaServerManager.shared.prepare()
+            DownloaderStore.shared.prepare()
         }
         .task {
             // Preload the library and its covers right after launch (off the main thread),
