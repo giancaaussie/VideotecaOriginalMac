@@ -137,6 +137,21 @@ struct HomeView: View {
             TrackArtworkCache.shared.prewarm(libraryManager.tracks)
             await libraryManager.loadEntitiesAsync()
             libraryManager.prewarmEntityArtwork()
+            // Notice songs deleted in the Finder while Videoteca was closed.
+            await libraryManager.reconcileFinderDeletions(force: true)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await libraryManager.reconcileFinderDeletions() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .videotecaFinderDeletionsDetected)) { _ in
+            Task { await libraryManager.reconcileFinderDeletions(force: true) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .videotecaOpenSection)) { note in
+            switch note.object as? String {
+            case "downloader": selectedSidebarItem = HomeSidebarItem(type: .downloader)
+            case "giancapalooza": selectedSidebarItem = HomeSidebarItem(type: .giancapalooza)
+            default: break
+            }
         }
         .onChange(of: selectedSidebarItem) { _, newItem in
                 homeDetail = nil

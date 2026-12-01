@@ -128,6 +128,12 @@ final class DownloaderStore: ObservableObject {
         }
         refreshing = true
         Task.detached(priority: .utility) {
+            // Songs deleted in the Finder since the last check (throttled to once a minute).
+            if DownloaderEngine.detectarBorradasFinder() > 0 {
+                await MainActor.run {
+                    NotificationCenter.default.post(name: .videotecaFinderDeletionsDetected, object: nil)
+                }
+            }
             let snap = DownloaderEngine.snapshot()
             await MainActor.run {
                 let store = DownloaderStore.shared
@@ -425,7 +431,11 @@ enum DownloaderEngine {
             return (.idle, "Dale a Correr ahora cuando quieras.")
         }
         let texto = run.suffix(40).joined(separator: "\n").lowercased()
-        let last = run.last(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) ?? ""
+        // Skip Python malloc noise and the short "⏳ Pausa" between songs, so a run that is
+        // mid-download reads as Descargando (with its progress) instead of Buscando.
+        let last = run.last(where: {
+            !$0.trimmingCharacters(in: .whitespaces).isEmpty && !$0.contains("MallocStackLogging") && !$0.hasPrefix("⏳")
+        }) ?? ""
         if last.hasPrefix("⏸️") || last.lowercased().contains("descanso de") {
             return (.descanso, "Descansando un ratito, para que YouTube no te limite…")
         }
@@ -605,6 +615,29 @@ enum DownloaderEngine {
         return nil
     }
 
+    private static let finderLock = NSLock()
+    private static var lastFinderCheck = Date.distantPast
+
+    /// Runs `confirmar_borrados.py --detectar-finder` (same rules descargar_faltantes.py uses):
+    /// files that were in the Mac inventory and are gone from disk become pending
+    /// «Borradas en Mac» (origen "finder"). Returns how many new ones it recorded.
+    @discardableResult
+    static func detectarBorradasFinder(force: Bool = false) -> Int {
+        finderLock.lock()
+        guard force || Date().timeIntervalSince(lastFinderCheck) > 60 else {
+            finderLock.unlock()
+            return 0
+        }
+        lastFinderCheck = Date()
+        finderLock.unlock()
+        let script = neo.appendingPathComponent("confirmar_borrados.py")
+        guard FileManager.default.fileExists(atPath: script.path),
+              let out = runCapture(python, [script.path, "--detectar-finder"], cwd: neo, timeout: 60),
+              let line = out.split(separator: "\n").last,
+              let obj = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else { return 0 }
+        return obj["n"] as? Int ?? 0
+    }
+
     static func correrAccion(_ accion: String, ids: [String], todas: Bool) -> (ok: Bool, error: String?) {
         var args = [acciones.path, accion]
         if todas { args.append("--todas") }
@@ -752,6 +785,11 @@ enum DownloaderEngine {
               let r = Range(m.range, in: s) else { return s }
         return String(s[..<r.lowerBound])
     }
+}
+
+extension Notification.Name {
+    /// Posted when the Downloader notices songs deleted in the Finder, so the library drops them.
+    static let videotecaFinderDeletionsDetected = Notification.Name("VideotecaFinderDeletionsDetected")
 }
 
 // MARK: - Same song key as confirmar_borrados.clave()

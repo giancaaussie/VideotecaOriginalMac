@@ -448,6 +448,15 @@ private struct EntityListItem: View {
     @Environment(\.colorScheme)
     private var colorScheme
 
+    init(entity: any Entity, metrics: EntityListMetrics, onSelect: @escaping () -> Void) {
+        self.entity = entity
+        self.metrics = metrics
+        self.onSelect = onSelect
+        // Frame 1 already shows the cover (memory or disk cache): no gray placeholder flash.
+        let isDark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        _renderedImage = State(initialValue: EntityArtworkCache.shared.getCachedImage(for: entity, isDark: isDark))
+    }
+
     var body: some View {
         // Button, not onTapGesture: VoiceOver traits, keyboard activation, and
         // scroll-to-focused-child under Full Keyboard Access.
@@ -547,7 +556,6 @@ private struct EntityListItem: View {
             return
         }
 
-        renderedImage = nil
         let image = await EntityArtworkCache.shared.loadImage(for: entity, isDark: isDark)
 
         guard !Task.isCancelled else { return }

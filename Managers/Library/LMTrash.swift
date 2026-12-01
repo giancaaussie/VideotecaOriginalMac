@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import GRDB
 
 extension Notification.Name {
     static let moveTracksToTrash = Notification.Name("MoveTracksToTrash")
@@ -96,15 +97,25 @@ extension LibraryManager {
         )
 
         appendBorradasMac(trashed)
+        await removeTracksFromLibrary(trashed)
 
+        let message = trashed.count == 1
+            ? String(localized: "Moví «\(trashed[0].title)» a la Papelera")
+            : String(localized: "Moví \(trashed.count) temas a la Papelera")
+        NotificationManager.shared.addMessage(.info, message)
+    }
+
+    /// Drops tracks from the database and the in-memory library (files are already gone).
+    @MainActor
+    func removeTracksFromLibrary(_ removed: [Track]) async {
         do {
-            try await databaseManager.cleanupAfterTrackRemoval(trashed)
+            try await databaseManager.cleanupAfterTrackRemoval(removed)
         } catch {
-            Logger.error("Failed to remove trashed tracks from the database: \(error)")
+            Logger.error("Failed to remove tracks from the database: \(error)")
         }
 
-        let ids = Set(trashed.compactMap(\.trackId))
-        let paths = Set(trashed.map { $0.url.path })
+        let ids = Set(removed.compactMap(\.trackId))
+        let paths = Set(removed.map { $0.url.path })
         self.tracks.removeAll { track in
             if let id = track.trackId, ids.contains(id) { return true }
             return paths.contains(track.url.path)
@@ -119,11 +130,6 @@ extension LibraryManager {
             await refreshEntitiesAsync()
         }
         NotificationCenter.default.post(name: .libraryDataDidChange, object: nil)
-
-        let message = trashed.count == 1
-            ? String(localized: "Moví «\(trashed[0].title)» a la Papelera")
-            : String(localized: "Moví \(trashed.count) temas a la Papelera")
-        NotificationManager.shared.addMessage(.info, message)
     }
 
     /// Reloads the in-memory library if the Downloader flagged a change
@@ -134,6 +140,78 @@ extension LibraryManager {
         guard FileManager.default.fileExists(atPath: flag.path) else { return }
         try? FileManager.default.removeItem(at: flag)
         scheduleLibraryReload(delay: 0.15)
+    }
+
+    // MARK: - Files deleted in the Finder
+
+    @MainActor
+    private static var lastFinderReconcile = Date.distantPast
+    @MainActor
+    private static var isReconcilingFinder = false
+
+    /// Notices songs deleted outside Videoteca (Finder, Terminal…): records them in
+    /// borradas_mac.json as pending (origen "finder") so they show in Downloader →
+    /// Borradas en Mac and never get downloaded again, and drops their ghost rows
+    /// from videoteca.db. Moved or replaced copies of the same song are not counted.
+    @MainActor
+    func reconcileFinderDeletions(force: Bool = false) async {
+        guard !Self.isReconcilingFinder else { return }
+        guard force || Date().timeIntervalSince(Self.lastFinderReconcile) > 20 else { return }
+        Self.isReconcilingFinder = true
+        Self.lastFinderReconcile = Date()
+        defer { Self.isReconcilingFinder = false }
+
+        // Every row in videoteca.db, hidden duplicates included (they can be ghosts too).
+        let dbQueue = databaseManager.dbQueue
+        let snapshot: [Track] = await Task.detached(priority: .utility) {
+            (try? dbQueue.read { db in try Track.select(Track.lightweightSelection).fetchAll(db) }) ?? []
+        }.value
+        guard !snapshot.isEmpty else { return }
+        let ghosts: [Track] = await Task.detached(priority: .utility) {
+            // Same rules as descargar_faltantes.py (shared in confirmar_borrados.py),
+            // from the inventory of what was on the Mac before.
+            _ = DownloaderEngine.detectarBorradasFinder(force: true)
+            let fm = FileManager.default
+            return snapshot.filter { track in
+                guard track.url.isFileURL, !fm.fileExists(atPath: track.url.path) else { return false }
+                // An unplugged drive is not a deletion: the nearest folder that still
+                // exists must be a real one, not "/" or "/Volumes".
+                var dir = track.url.deletingLastPathComponent()
+                while !fm.fileExists(atPath: dir.path), dir.pathComponents.count > 1 {
+                    dir = dir.deletingLastPathComponent()
+                }
+                return !["/", "/Volumes"].contains(dir.path)
+            }
+        }.value
+
+        guard !ghosts.isEmpty else {
+            DownloaderStore.shared.refresh()
+            return
+        }
+        guard ghosts.count <= 150 else {
+            Logger.warning("Finder check: \(ghosts.count) tracks missing at once; skipping (drive or folder offline?)")
+            return
+        }
+
+        // Only songs that aren't still in the library under another path count as deleted.
+        let ghostPaths = Set(ghosts.map { $0.url.path })
+        let alive = Set(snapshot.filter { !ghostPaths.contains($0.url.path) }.map {
+            Self.normalizedKey(artist: $0.artist, title: $0.title)
+        })
+        let deleted = ghosts.filter { !alive.contains(Self.normalizedKey(artist: $0.artist, title: $0.title)) }
+        if !deleted.isEmpty {
+            appendBorradasMac(deleted, origen: "finder")
+        }
+        AppCoordinator.shared?.playlistManager.handleTracksMovedToTrash(ghosts)
+        await removeTracksFromLibrary(ghosts)
+        Logger.info("Finder check: removed \(ghosts.count) missing tracks (\(deleted.count) recorded as deleted on the Mac)")
+        if !deleted.isEmpty {
+            let message = deleted.count == 1
+                ? String(localized: "Noté que borraste «\(deleted[0].title)» en el Finder")
+                : String(localized: "Noté \(deleted.count) temas borrados en el Finder")
+            NotificationManager.shared.addMessage(.info, message)
+        }
+        DownloaderStore.shared.refresh()
     }
 
     private static func uniqueTracks(_ tracks: [Track]) -> [Track] {
@@ -153,7 +231,7 @@ extension LibraryManager {
         return out
     }
 
-    private func appendBorradasMac(_ tracks: [Track]) {
+    private func appendBorradasMac(_ tracks: [Track], origen: String? = nil) {
         let url = Self.borradasMacURL
         var items: [[String: Any]] = []
         if let data = try? Data(contentsOf: url),
@@ -187,6 +265,8 @@ extension LibraryManager {
                 "deleted_at": now,
                 "status": "pending"
             ]
+            var record = rec
+            if let origen { record["origen"] = origen }
             if let idx = items.firstIndex(where: { existing in
                 let samePath = (existing["path"] as? String) == path
                 let existingId = existing["videoId"] as? String ?? ""
@@ -194,16 +274,19 @@ extension LibraryManager {
                 return samePath || sameVideo
             }) {
                 let previous = items[idx]["status"] as? String ?? "pending"
+                if origen != nil {
+                    continue // already recorded (by ⌘⌫, the Downloader or an earlier pass)
+                }
                 if previous == "keep_ytm" || previous == "removed_ytm" {
-                    var merged = rec
+                    var merged = record
                     merged["status"] = previous
-                    merged["id"] = items[idx]["id"] ?? rec["id"]!
+                    merged["id"] = items[idx]["id"] ?? record["id"]!
                     items[idx] = merged
                     continue
                 }
-                items[idx] = rec
+                items[idx] = record
             } else {
-                items.append(rec)
+                items.append(record)
             }
         }
 

@@ -1,3 +1,5 @@
+import CryptoKit
+import ImageIO
 import SwiftUI
 
 struct EntityGridView<T: Entity>: View {
@@ -76,7 +78,48 @@ final class EntityArtworkCache: @unchecked Sendable {
     }
 
     func getCachedImage(for entity: any Entity, isDark: Bool) -> NSImage? {
-        cache.object(forKey: cacheKey(for: entity, isDark: isDark))
+        let key = cacheKey(for: entity, isDark: isDark)
+        if let hit = cache.object(forKey: key) { return hit }
+        // Tiles rendered on an earlier launch: read back from disk so Descubrir,
+        // Álbumes and Artistas paint real covers on their very first frame.
+        guard let image = Self.diskImage(for: key) else { return nil }
+        cache.setObject(image, forKey: key, cost: Self.bytesPerImage)
+        return image
+    }
+
+    // MARK: Disk tier
+
+    private static let diskQueue = DispatchQueue(label: "cl.gianca.videoteca.entity-tiles", qos: .utility)
+
+    private static let diskDirectory: URL? = {
+        let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+        let dir = base?.appendingPathComponent((Bundle.main.bundleIdentifier ?? "cl.gianca.videoteca") + "/EntityTiles", isDirectory: true)
+        if let dir { try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) }
+        return dir
+    }()
+
+    private static func diskURL(for key: NSString) -> URL? {
+        let digest = SHA256.hash(data: Data((key as String).utf8)).map { String(format: "%02x", $0) }.joined()
+        return diskDirectory?.appendingPathComponent(String(digest.prefix(40)) + ".png")
+    }
+
+    private static func diskImage(for key: NSString) -> NSImage? {
+        guard let url = diskURL(for: key),
+              let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let cgImage = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
+        else { return nil }
+        let side = ViewDefaults.gridArtworkSize
+        return NSImage(cgImage: cgImage, size: NSSize(width: side, height: side))
+    }
+
+    private static func storeOnDisk(_ image: NSImage, for key: NSString) {
+        guard let url = diskURL(for: key),
+              let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
+        diskQueue.async {
+            guard let dest = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) else { return }
+            CGImageDestinationAddImage(dest, cgImage, nil)
+            CGImageDestinationFinalize(dest)
+        }
     }
 
     func loadImage(for entity: any Entity, isDark: Bool) async -> NSImage? {
@@ -84,6 +127,10 @@ final class EntityArtworkCache: @unchecked Sendable {
 
         if let cached = cache.object(forKey: key) {
             return cached
+        }
+        if let fromDisk = Self.diskImage(for: key) {
+            cache.setObject(fromDisk, forKey: key, cost: Self.bytesPerImage)
+            return fromDisk
         }
 
         // Bail before generating: a flick-scroll recycles tiles faster than they render, and
@@ -102,6 +149,7 @@ final class EntityArtworkCache: @unchecked Sendable {
 
             if let image = renderedImage {
                 cache.setObject(image, forKey: key, cost: Self.bytesPerImage)
+                Self.storeOnDisk(image, for: key)
             }
 
             return renderedImage

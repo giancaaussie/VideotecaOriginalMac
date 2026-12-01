@@ -141,6 +141,9 @@ class LibraryManager: ObservableObject {
         loadMusicLibrary()
         
         pinnedItems = databaseManager.getPinnedItemsSync()
+
+        // Descubrir paints the last rendered rows on frame 1 (no gray skeletons).
+        MainActor.assumeIsolated { restoreDiscoverSnapshot() }
         
         Task {
             try? await Task.sleep(nanoseconds: TimeConstants.fiftyMilliseconds)

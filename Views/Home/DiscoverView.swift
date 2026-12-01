@@ -104,6 +104,39 @@ struct DiscoverView: View {
         self.isVisible = isVisible
         self.onSelectDetail = onSelectDetail
         _viewModel = StateObject(wrappedValue: DiscoverViewModel(libraryManager: libraryManager))
+        // Frame 1 already has the genre count (never «0 géneros») and the track rows.
+        // Read once per launch: SwiftUI re-runs init on every parent update.
+        let boot = Self.bootstrap(libraryManager)
+        _homeGenres = State(initialValue: boot.genres)
+        _recentlyAddedTracks = State(initialValue: boot.recentlyAdded)
+        _rediscoverPool = State(initialValue: boot.rediscover)
+    }
+
+    private struct Bootstrap {
+        let genres: [LibraryFilterItem]
+        let recentlyAdded: [Track]
+        let rediscover: [Track]
+    }
+
+    @MainActor private static var bootCache: Bootstrap?
+
+    @MainActor
+    private static func bootstrap(_ libraryManager: LibraryManager) -> Bootstrap {
+        if let bootCache { return bootCache }
+        let db = libraryManager.databaseManager
+        let boot = Bootstrap(
+            genres: homeGenreItems(libraryManager),
+            recentlyAdded: db.getRecentlyAddedTracks(limit: 16),
+            rediscover: db.getRediscoverGemTracks()
+        )
+        bootCache = boot
+        return boot
+    }
+
+    private static func homeGenreItems(_ libraryManager: LibraryManager) -> [LibraryFilterItem] {
+        (libraryManager.cachedLibraryFilterItems(for: .genres) ?? libraryManager.getLibraryFilterItemsFromDatabase(for: .genres))
+            .filter { $0.name != LibraryFilterType.genres.unknownPlaceholder }
+            .sorted { $0.count > $1.count }
     }
 
     // MARK: - Layout
@@ -218,7 +251,14 @@ struct DiscoverView: View {
             }
         }
         .task {
+            loadHomeExtras()
+            warmTrackTiles()
             await libraryManager.loadDiscover()
+            loadHomeExtras()
+            warmTrackTiles()
+        }
+        // Categories land a moment after launch: keep the genre count real as they do.
+        .onReceive(NotificationCenter.default.publisher(for: .libraryDataDidChange)) { _ in
             loadHomeExtras()
         }
         // Refreshing on screen would reshuffle tiles under the user, so mark it stale and
@@ -402,10 +442,20 @@ struct DiscoverView: View {
         return Array(rediscoverPool.shuffled(using: &generator).prefix(16))
     }
 
+    /// Renders the track-row covers (memory + disk) even while those rows are still
+    /// off-screen, so scrolling down or the next cold launch never shows a gray tile.
+    private func warmTrackTiles() {
+        let tracks = Array(recentlyAddedTracks.prefix(16)) + rediscoverTracks
+        Task.detached(priority: .utility) {
+            for track in tracks where TrackArtworkCache.shared.getCachedImage(for: track, pixelSize: 224) == nil {
+                _ = await TrackArtworkCache.shared.loadImage(for: track, pixelSize: 224)
+            }
+        }
+    }
+
     private func loadHomeExtras() {
-        homeGenres = libraryManager.getLibraryFilterItems(for: .genres)
-            .filter { $0.name != LibraryFilterType.genres.unknownPlaceholder }
-            .sorted { $0.count > $1.count }
+        let genres = Self.homeGenreItems(libraryManager)
+        if !genres.isEmpty || homeGenres.isEmpty { homeGenres = genres }
         recentlyAddedTracks = libraryManager.databaseManager.getRecentlyAddedTracks(limit: 16)
         rediscoverPool = libraryManager.databaseManager.getRediscoverGemTracks()
     }

@@ -176,6 +176,10 @@ extension LibraryManager {
         if !cachedLovedRefs.isEmpty {
             mostLovedSection = .loaded(makeEntities(from: rows.1))
         }
+        persistDiscoverSnapshot(
+            featured: cachedRefs.isEmpty ? nil : rows.0,
+            loved: cachedLovedRefs.isEmpty ? nil : rows.1
+        )
 
         Task { @MainActor in
             await warmDiscoverPlaylistArtwork(
@@ -244,6 +248,7 @@ extension LibraryManager {
         }
         recentlyPlayedSection = .loaded(makeEntities(from: result.0))
         isDiscoverRecentlyPlayedUnlocked = result.2
+        persistDiscoverSnapshot(recent: result.0, recentUnlocked: result.2)
 
         Task { @MainActor in
             await warmDiscoverPlaylistArtwork(
@@ -286,6 +291,7 @@ extension LibraryManager {
         discoverResetEpoch += 1
 
         userDefaults.removeObject(forKey: Self.discoverCacheKey)
+        clearDiscoverSnapshot()
 
         discoverPlaylistArtwork.removeAll()
         discoverWarmedPlaylistSignatures.removeAll()
@@ -663,6 +669,13 @@ extension LibraryManager {
         if stickyIsCurrent {
             isDiscoverMostLovedUnlocked = isDiscoverMostLovedUnlocked || payload.isMostLovedUnlocked
         }
+        persistDiscoverSnapshot(
+            featured: stickyIsCurrent ? payload.featuredRows : nil,
+            loved: stickyIsCurrent ? payload.lovedRows : nil,
+            recent: recentIsCurrent ? payload.recentRows : nil,
+            lovedUnlocked: stickyIsCurrent ? isDiscoverMostLovedUnlocked : nil,
+            recentUnlocked: recentIsCurrent ? payload.isRecentlyPlayedUnlocked : nil
+        )
 
         // The shared clock only advances when a scheduled regeneration actually landed.
         if payload.didRunScheduled, stickyIsCurrent, tracksAreCurrent {
@@ -679,6 +692,10 @@ extension LibraryManager {
     /// Main actor deliberately: `CategoryEntity.init` runs a CoreText render, and playlists
     /// need `PlaylistManager`'s live state, which `DatabaseManager` can't see.
     @MainActor
+    func makeDiscoverEntities(from rows: [DiscoverEntityRow]) -> [any Entity] {
+        makeEntities(from: rows)
+    }
+
     private func makeEntities(from rows: [DiscoverEntityRow]) -> [any Entity] {
         let playlists = AppCoordinator.shared?.playlistManager.playlists ?? []
         let playlistsById = Dictionary(playlists.map { ($0.id, $0) }) { first, _ in first }
