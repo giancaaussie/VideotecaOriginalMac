@@ -76,13 +76,13 @@ enum LibraryFilterType: String, CaseIterable {
     /// identifier for persistence and queries.
     var pluralDisplayName: String {
         switch self {
-        case .artists: return String(localized: "Artists")
-        case .albums: return String(localized: "Albums")
-        case .albumArtists: return String(localized: "Album Artists")
-        case .composers: return String(localized: "Composers")
-        case .genres: return String(localized: "Genres")
-        case .decades: return String(localized: "Decades")
-        case .years: return String(localized: "Years")
+        case .artists: return String(localized: "Artistas")
+        case .albums: return String(localized: "Álbumes")
+        case .albumArtists: return String(localized: "Artistas de álbum")
+        case .composers: return String(localized: "Compositores")
+        case .genres: return String(localized: "Géneros")
+        case .decades: return String(localized: "Décadas")
+        case .years: return String(localized: "Años")
         }
     }
 

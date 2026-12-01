@@ -4,49 +4,73 @@ struct HomeSidebarView: View {
     @EnvironmentObject var libraryManager: LibraryManager
     @EnvironmentObject var playlistManager: PlaylistManager
     @Binding var selectedItem: HomeSidebarItem?
-    
+
     @State private var allItems: [HomeSidebarItem] = []
     @State private var hasLoadedInitialCounts = false
     @State private var pinnedItemTrackCounts: [Int64: Int] = [:]
     @State private var playlistToDelete: Playlist?
     @State private var showingDeleteConfirmation = false
+    @State private var hoveredItemID: UUID?
+    @State private var draggedItemID: UUID?
+    @State private var dropTargetItemID: UUID?
 
     private var fixedItemCount: Int {
         libraryManager.hasLocalMusic ? HomeSidebarItem.HomeItemType.allCases.count : 0
     }
 
+    private var exploreItems: [HomeSidebarItem] {
+        allItems.filter { $0.type == .discover }
+    }
+
+    private var libraryItems: [HomeSidebarItem] {
+        allItems.filter { $0.type != .discover }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            // Header
-            ListHeader(opaque: true) {
-                Text("")
-                    .headerTitleStyle()
-                Spacer()
-            }
-            
-            Divider()
-            
-            // All items in one list
-            // `SidebarView` has several optional closure parameters; explicit labels keep this call readable.
-            SidebarView(
-                items: allItems,
-                selectedItem: $selectedItem,
-                onItemTap: { item in
-                    selectedItem = item
-                },
-                contextMenuItems: { item in
-                    createContextMenuItems(for: item)
-                },
-                showIcon: true,
-                iconColor: .secondary,
-                showCount: false,
-                trailingContent: nil,
-                reorderableFromIndex: fixedItemCount,
-                // swiftlint:disable:next trailing_closure
-                onReorder: { reorderedItems in
-                    handlePinnedItemsReorder(reorderedItems)
+            videotecaHeader
+
+            ScrollView(.vertical) {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    if !exploreItems.isEmpty {
+                        sectionLabel(String(localized: "EXPLORAR"))
+                        ForEach(exploreItems) { item in
+                            row(for: item, isDraggable: false)
+                        }
+                    }
+
+                    if !libraryItems.isEmpty {
+                        sectionLabel(String(localized: "BIBLIOTECA"))
+                            .padding(.top, exploreItems.isEmpty ? 0 : 8)
+
+                        ForEach(Array(libraryItems.enumerated()), id: \.element.id) { index, item in
+                            row(for: item, isDraggable: index >= 1)
+                        }
+
+                        if isReorderingEnabled {
+                            Color.clear
+                                .frame(height: 24)
+                                .contentShape(Rectangle())
+                                .onDrop(
+                                    of: [.text],
+                                    delegate: HomeSidebarEndDropDelegate(
+                                        items: allItems,
+                                        reorderableFromIndex: fixedItemCount,
+                                        draggedItemID: $draggedItemID,
+                                        dropTargetItemID: $dropTargetItemID,
+                                        onReorder: handlePinnedItemsReorder
+                                    )
+                                )
+                        }
+                    }
                 }
-            )
+                .padding(.horizontal, 8)
+                .padding(.bottom, 10)
+            }
+            .onAppear {
+                draggedItemID = nil
+                dropTargetItemID = nil
+            }
         }
         .alert("Delete Playlist", isPresented: $showingDeleteConfirmation) {
             Button("Cancel", role: .cancel) {
@@ -99,6 +123,86 @@ struct HomeSidebarView: View {
         }
     }
 
+    // MARK: - Header & Sections
+
+    /// Compact wordmark that occupies the unified-toolbar strip beside the
+    /// traffic lights, so the space is never an empty bar with a dangling divider.
+    private var videotecaHeader: some View {
+        HStack(spacing: 6) {
+            Image(systemName: Icons.sparkles)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Color.accentColor)
+                .symbolRenderingMode(.hierarchical)
+
+            Text("VIDEOTECA")
+                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .tracking(1.6)
+                .foregroundStyle(.secondary)
+
+            Spacer(minLength: 0)
+        }
+        .padding(.leading, 78)
+        .padding(.trailing, 12)
+        .frame(height: 52)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func sectionLabel(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: 11, weight: .semibold))
+            .tracking(0.8)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 10)
+            .padding(.top, 10)
+            .padding(.bottom, 4)
+    }
+
+    @ViewBuilder
+    private func row(for item: HomeSidebarItem, isDraggable: Bool) -> some View {
+        HomeSidebarRow(
+            item: item,
+            isSelected: selectedItem?.id == item.id,
+            isHovered: hoveredItemID == item.id
+        )
+        .onTapGesture {
+            selectedItem = item
+        }
+        .onHover { hovering in
+            hoveredItemID = hovering ? item.id : nil
+        }
+        .contextMenu {
+            ForEach(Array(createContextMenuItems(for: item).enumerated()), id: \.offset) { _, menuItem in
+                ContextMenuItemView(item: menuItem)
+            }
+        }
+        .overlay(alignment: .top) {
+            if dropTargetItemID == item.id && draggedItemID != item.id && isDraggable {
+                RoundedRectangle(cornerRadius: 1)
+                    .fill(Color.accentColor)
+                    .frame(height: 2)
+                    .padding(.horizontal, 6)
+            }
+        }
+        .if(isDraggable && isReorderingEnabled) { view in
+            view.onDrag {
+                draggedItemID = item.id
+                return NSItemProvider(object: item.id.uuidString as NSString)
+            }
+            .onDrop(
+                of: [.text],
+                delegate: HomeSidebarReorderDropDelegate(
+                    targetItem: item,
+                    targetIndex: allItems.firstIndex(where: { $0.id == item.id }) ?? 0,
+                    items: allItems,
+                    reorderableFromIndex: fixedItemCount,
+                    draggedItemID: $draggedItemID,
+                    dropTargetItemID: $dropTargetItemID,
+                    onReorder: handlePinnedItemsReorder
+                )
+            )
+        }
+    }
+
     // MARK: - Update Items Helper
 
     /// Change signature of just the pinned playlists' counts, so the Home sidebar only
@@ -109,6 +213,10 @@ struct HomeSidebarView: View {
             .compactMap { $0.playlistId }
             .map { id in "\(id)-\(playlistsById[id]?.trackCount ?? 0)" }
             .joined(separator: ",")
+    }
+
+    private var isReorderingEnabled: Bool {
+        fixedItemCount >= 0 && !libraryItems.dropFirst().isEmpty
     }
 
     private func updateAllItems() {
@@ -135,13 +243,13 @@ struct HomeSidebarView: View {
 
         allItems = items
         restoreSelection(defaultType: .discover)
-        
+
         // Update track counts asynchronously to avoid blocking UI
         Task {
             await updatePinnedItemTrackCounts()
         }
     }
-    
+
     /// Stand-in until the async count lands, so default pins don't read "0 artists" at first.
     private func fallbackCount(for pinnedItem: PinnedItem) -> Int {
         guard pinnedItem.itemType == .category else { return 0 }
@@ -156,15 +264,15 @@ struct HomeSidebarView: View {
     private func updatePinnedItemTrackCounts() async {
         // Don't update if we have no pinned items
         guard !libraryManager.pinnedItems.isEmpty else { return }
-        
+
         // Create a single batch query for all library pinned items
         let pinnedItemCounts = await libraryManager.getTrackCountForPinnedItems(libraryManager.pinnedItems)
-        
+
         // Update the UI on main thread
         await MainActor.run {
             for (pinnedId, trackCount) in pinnedItemCounts where pinnedItemTrackCounts[pinnedId] != trackCount {
                 pinnedItemTrackCounts[pinnedId] = trackCount
-                
+
                 // Update the corresponding item in allItems
                 if let index = allItems.firstIndex(where: {
                     if case .pinned(let item) = $0.source {
@@ -244,6 +352,178 @@ struct HomeSidebarView: View {
         } else {
             selectedItem = allItems.first { $0.type == defaultType } ?? allItems.first
         }
+    }
+}
+
+// MARK: - Row
+
+private struct HomeSidebarRow: View {
+    let item: HomeSidebarItem
+    let isSelected: Bool
+    let isHovered: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            iconBadge
+
+            Text(item.title)
+                .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                .foregroundStyle(isSelected ? Color.white : Color.primary)
+                .lineLimit(1)
+
+            Spacer(minLength: 6)
+
+            if let count = item.count {
+                Text(count, format: .number.grouping(.automatic))
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(isSelected ? Color.white.opacity(0.80) : Color.secondary.opacity(0.90))
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .contentShape(Rectangle())
+        .background(rowBackground)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityLabel(accessibilityLabel)
+    }
+
+    private var accessibilityLabel: String {
+        if let count = item.count {
+            return "\(item.title), \(count.formatted(.number.grouping(.automatic)))"
+        }
+        return item.title
+    }
+
+    @ViewBuilder
+    private var iconBadge: some View {
+        if let icon = item.icon {
+            Group {
+                if icon.hasPrefix("custom.") {
+                    Image(icon)
+                } else {
+                    Image(systemName: icon)
+                }
+            }
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(isSelected ? Color.white : Color.accentColor)
+            .symbolRenderingMode(.hierarchical)
+            .frame(width: 22, height: 22)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(isSelected ? Color.white.opacity(0.18) : Color.accentColor.opacity(0.14))
+            )
+        }
+    }
+
+    private var rowBackground: some View {
+        RoundedRectangle(cornerRadius: 8, style: .continuous)
+            .fill(backgroundFill)
+            .animation(.easeInOut(duration: 0.12), value: isHovered)
+            .animation(.easeInOut(duration: 0.08), value: isSelected)
+    }
+
+    private var backgroundFill: some ShapeStyle {
+        if isSelected {
+            return AnyShapeStyle(
+                LinearGradient(
+                    colors: [
+                        Color.accentColor,
+                        Color.accentColor.opacity(0.82)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+        }
+        if isHovered {
+            return AnyShapeStyle(Color.accentColor.opacity(0.10))
+        }
+        return AnyShapeStyle(Color.clear)
+    }
+}
+
+// MARK: - Reorder Drop Delegates
+
+private struct HomeSidebarReorderDropDelegate: DropDelegate {
+    let targetItem: HomeSidebarItem
+    let targetIndex: Int
+    let items: [HomeSidebarItem]
+    let reorderableFromIndex: Int
+    @Binding var draggedItemID: UUID?
+    @Binding var dropTargetItemID: UUID?
+    let onReorder: ([HomeSidebarItem]) -> Void
+
+    func dropEntered(info: DropInfo) {
+        guard let draggedItemID, draggedItemID != targetItem.id else { return }
+        dropTargetItemID = targetItem.id
+    }
+
+    func dropExited(info: DropInfo) {
+        if dropTargetItemID == targetItem.id {
+            dropTargetItemID = nil
+        }
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        guard draggedItemID != nil else { return nil }
+        return DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        defer {
+            draggedItemID = nil
+            dropTargetItemID = nil
+        }
+
+        guard let draggedID = draggedItemID,
+              let fromIndex = items.firstIndex(where: { $0.id == draggedID }),
+              fromIndex >= reorderableFromIndex,
+              targetIndex >= reorderableFromIndex else {
+            return false
+        }
+
+        var reordered = items
+        let movedItem = reordered.remove(at: fromIndex)
+        let toIndex = fromIndex < targetIndex ? targetIndex - 1 : targetIndex
+        let clampedIndex = max(reorderableFromIndex, min(toIndex, reordered.count))
+        reordered.insert(movedItem, at: clampedIndex)
+
+        onReorder(reordered)
+        return true
+    }
+}
+
+private struct HomeSidebarEndDropDelegate: DropDelegate {
+    let items: [HomeSidebarItem]
+    let reorderableFromIndex: Int
+    @Binding var draggedItemID: UUID?
+    @Binding var dropTargetItemID: UUID?
+    let onReorder: ([HomeSidebarItem]) -> Void
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        guard draggedItemID != nil else { return nil }
+        return DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        defer {
+            draggedItemID = nil
+            dropTargetItemID = nil
+        }
+
+        guard let draggedID = draggedItemID,
+              let fromIndex = items.firstIndex(where: { $0.id == draggedID }),
+              fromIndex >= reorderableFromIndex else {
+            return false
+        }
+
+        var reordered = items
+        let movedItem = reordered.remove(at: fromIndex)
+        reordered.append(movedItem)
+        onReorder(reordered)
+        return true
     }
 }
 

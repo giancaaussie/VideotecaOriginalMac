@@ -73,17 +73,9 @@ struct HomeSidebarItem: SidebarItem {
         self.source = .fixed(type)
         self.title = type.title
         self.icon = type.icon
-
-        // Set subtitle based on type
-        switch type {
-        // No subtitle: a track count would describe only the Fresh Music section, and any
-        // other wording reads as noise beside three plain counts. `SidebarItemRow` still
-        // reserves the line so this row matches its siblings' height.
-        case .discover:
-            self.subtitle = nil
-        case .tracks:
-            self.subtitle = String(localized: "\(trackCount ?? 0) temas")
-        }
+        self.subtitle = nil
+        // Discover has no count; Temas shows the library size as a trailing badge.
+        self.count = (type == .tracks) ? trackCount : nil
     }
 
     // Init for pinned items.
@@ -96,14 +88,14 @@ struct HomeSidebarItem: SidebarItem {
         self.source = .pinned(pinnedItem)
 
         if pinnedItem.itemType == .category, let filterType = pinnedItem.filterType {
-            // `displayName` is stored English; the plural form keeps the sidebar localized.
+            // `displayName` in the DB stays English (Artists, Albums, …) so pins
+            // never break; the title is the localized Spanish plural.
             self.title = filterType.pluralDisplayName
-            self.subtitle = filterType.itemCountLabel(count)
         } else {
             self.title = playlist.map(DefaultPlaylists.displayName) ?? pinnedItem.displayName
-            self.subtitle = String(localized: "\(count) temas")
         }
-
+        self.subtitle = nil
+        self.count = count
         self.icon = HomeSidebarItem.deriveIcon(for: pinnedItem, playlist: playlist)
     }
 
