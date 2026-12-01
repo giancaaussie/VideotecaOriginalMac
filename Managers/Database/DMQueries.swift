@@ -125,6 +125,17 @@ extension DatabaseManager {
             return 0
         }
     }
+
+    func getFavoriteTrackCount() -> Int {
+        do {
+            return try dbQueue.read { db in
+                try applyDuplicateFilter(Track.all().filter(Track.Columns.isFavorite == true)).fetchCount(db)
+            }
+        } catch {
+            Logger.error("Failed to get favorite track count: \(error)")
+            return 0
+        }
+    }
     
     /// Get total duration of all tracks in the library
     func getTotalDuration() -> Double {

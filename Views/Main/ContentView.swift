@@ -191,6 +191,13 @@ struct ContentView: View {
             if newValue == .library || newValue == .genres {
                 selectedTab = .home
             }
+            updateGiancapaloozaWindowConstraint()
+        }
+        .onChange(of: selectedHomeSidebarItem) { _, _ in
+            updateGiancapaloozaWindowConstraint()
+        }
+        .onAppear {
+            updateGiancapaloozaWindowConstraint()
         }
         .onChange(of: libraryManager.isInitialOnboardingScan) { _, isInitialScan in
             if isInitialScan {
@@ -274,6 +281,19 @@ struct ContentView: View {
             } else {
                 openImmersive()
             }
+        }
+    }
+
+    private func updateGiancapaloozaWindowConstraint() {
+        let isGiancapalooza: Bool
+        if selectedTab == .home, case .fixed(.giancapalooza) = selectedHomeSidebarItem?.source {
+            isGiancapalooza = true
+        } else {
+            isGiancapalooza = false
+        }
+        windowDelegate.isGiancapaloozaActive = isGiancapalooza
+        if isGiancapalooza {
+            windowDelegate.enforceGiancapaloozaSizeIfNeeded()
         }
     }
 

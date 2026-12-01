@@ -74,6 +74,8 @@ struct HomeView: View {
                                 Color.clear
                             case .tracks:
                                 tracksView
+                            case .favorites:
+                                favoritesView
                             }
                         case .pinned(let pinnedItem):
                             if pinnedItem.itemType == .category, let filterType = pinnedItem.filterType {
@@ -224,6 +226,57 @@ struct HomeView: View {
         }
     }
     
+    private var displayedFavoriteTracks: [Track] {
+        let source = libraryManager.globalSearchText.isEmpty
+            ? libraryManager.tracks
+            : libraryManager.searchResults
+        return source.filter(\.isFavorite)
+    }
+
+    private var favoritesView: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            TrackListHeader(
+                title: String(localized: "Favoritos"),
+                sortOrder: $trackTableSortOrder,
+                tableRowSize: $trackTableRowSize
+            )
+
+            Divider()
+
+            if displayedFavoriteTracks.isEmpty {
+                VStack(spacing: 12) {
+                    Image(systemName: Icons.starFill)
+                        .font(.system(size: 36, weight: .semibold))
+                        .foregroundStyle(Color.accentColor)
+                        .symbolRenderingMode(.hierarchical)
+                    Text(String(localized: "Marca canciones como favoritas para verlas aquí"))
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                TrackView(
+                    tracks: displayedFavoriteTracks,
+                    playlistID: nil,
+                    entityID: nil,
+                    sortOrder: $trackTableSortOrder,
+                    onPlayTrack: { track in
+                        playlistManager.playTrack(track, fromTracks: displayedFavoriteTracks)
+                        playlistManager.currentQueueSource = .library
+                    },
+                    contextMenuItems: { track, _ in
+                        TrackContextMenu.createMenuItems(
+                            for: track,
+                            playlistManager: playlistManager,
+                            currentContext: .library
+                        )
+                    }
+                )
+            }
+        }
+    }
+
     private var tracksView: some View {
         VStack(alignment: .leading, spacing: 0) {
             // Header

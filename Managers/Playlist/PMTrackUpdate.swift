@@ -50,12 +50,14 @@ extension PlaylistManager {
                 await handleTrackPropertyUpdate(updatedTrack)
                 
                 await MainActor.run {
+                    libraryManager?.applyFavoriteStatus(updatedTrack)
                     NotificationCenter.default.post(
                         name: .trackFavoriteStatusChanged,
                         object: nil,
                         userInfo: ["track": updatedTrack]
                     )
                 }
+                YouTubeMusicLikeSync.sync(trackPath: track.url.path, like: isFavorite)
                 
                 if let favoritesIndex = playlists.firstIndex(where: {
                     $0.name == DefaultPlaylists.favorites && $0.type == .smart
@@ -161,6 +163,37 @@ extension PlaylistManager {
         if let currentTrack = audioPlayer?.currentTrack, currentTrack.trackId == track.trackId {
             await MainActor.run {
                 self.audioPlayer?.currentTrack = track
+            }
+        }
+    }
+}
+
+/// Fire-and-forget sync of a Videoteca ⭐ to YouTube Music likes, with zero Data API quota.
+/// Logs to ~/Library/Application Support/NeoMusica/sync_likes.log; never blocks the UI.
+enum YouTubeMusicLikeSync {
+    private static let pythonPath = "/opt/homebrew/bin/python3"
+    private static let scriptPath = (NSHomeDirectory() as NSString)
+        .appendingPathComponent("Library/Application Support/NeoMusica/sync_likes.py")
+
+    static func sync(trackPath: String, like: Bool) {
+        let path = trackPath
+        let action = like ? "like" : "unlike"
+        DispatchQueue.global(qos: .utility).async {
+            guard FileManager.default.isExecutableFile(atPath: pythonPath),
+                  FileManager.default.isReadableFile(atPath: scriptPath) else {
+                Logger.error("YouTube Music like sync is missing Python or sync_likes.py")
+                return
+            }
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: pythonPath)
+            process.arguments = [scriptPath, "--rate", path, action]
+            process.standardOutput = FileHandle.nullDevice
+            process.standardError = FileHandle.nullDevice
+            do {
+                try process.run()
+                process.waitUntilExit()
+            } catch {
+                Logger.error("YouTube Music like sync failed to start: \(error.localizedDescription)")
             }
         }
     }

@@ -46,8 +46,11 @@ struct HomeSidebarView: View {
                         sectionLabel(String(localized: "BIBLIOTECA"))
                             .padding(.top, exploreItems.isEmpty ? 0 : 16)
 
-                        ForEach(Array(libraryItems.enumerated()), id: \.element.id) { index, item in
-                            row(for: item, isDraggable: index >= 1)
+                        ForEach(libraryItems) { item in
+                            row(for: item, isDraggable: {
+                                if case .pinned = item.source { return true }
+                                return false
+                            }())
                         }
 
                         if isReorderingEnabled {
@@ -101,6 +104,12 @@ struct HomeSidebarView: View {
             }
         }
         .onChange(of: libraryManager.tracks.count) {
+            updateAllItems()
+        }
+        .onChange(of: libraryManager.favoriteTrackCount) {
+            updateAllItems()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .trackFavoriteStatusChanged)) { _ in
             updateAllItems()
         }
         .onChange(of: libraryManager.pinnedItems) {
@@ -221,7 +230,10 @@ struct HomeSidebarView: View {
     }
 
     private var isReorderingEnabled: Bool {
-        fixedItemCount >= 0 && !libraryItems.dropFirst().isEmpty
+        libraryItems.contains { item in
+            if case .pinned = item.source { return true }
+            return false
+        }
     }
 
     private func updateAllItems() {
@@ -240,6 +252,7 @@ struct HomeSidebarView: View {
         ]
         if libraryManager.hasLocalMusic {
             items.append(HomeSidebarItem(type: .tracks, trackCount: libraryManager.totalTrackCount))
+            items.append(HomeSidebarItem(type: .favorites, trackCount: libraryManager.favoriteTrackCount))
         }
         items.append(contentsOf: pinnedSidebarItems)
 

@@ -38,6 +38,7 @@ class LibraryManager: ObservableObject {
     @Published internal var cachedAlbumEntities: [AlbumEntity] = []
     @Published internal var entitiesLoaded = false
     @Published private(set) var totalTrackCount: Int = 0
+    @Published private(set) var favoriteTrackCount: Int = 0
     @Published private(set) var artistCount: Int = 0
     @Published private(set) var albumCount: Int = 0
     
@@ -238,8 +239,21 @@ class LibraryManager: ObservableObject {
         releaseSecurityScopedFolderAccess()
     }
     
+    @MainActor
+    func applyFavoriteStatus(_ track: Track) {
+        guard let trackId = track.trackId else { return }
+        if let index = tracks.firstIndex(where: { $0.trackId == trackId }) {
+            tracks[index] = tracks[index].withFavoriteStatus(track.isFavorite)
+        }
+        if let index = searchResults.firstIndex(where: { $0.trackId == trackId }) {
+            searchResults[index] = searchResults[index].withFavoriteStatus(track.isFavorite)
+        }
+        favoriteTrackCount = databaseManager.getFavoriteTrackCount()
+    }
+
     internal func updateTotalCounts(notify: Bool = true) {
         totalTrackCount = databaseManager.getTotalTrackCount()
+        favoriteTrackCount = databaseManager.getFavoriteTrackCount()
         artistCount = databaseManager.getArtistCount()
         albumCount = databaseManager.getAlbumCount()
 
@@ -446,6 +460,7 @@ class LibraryManager: ObservableObject {
             folders.removeAll()
             tracks.removeAll()
             totalTrackCount = 0
+            favoriteTrackCount = 0
             artistCount = 0
             albumCount = 0
             cachedArtistEntities.removeAll()
