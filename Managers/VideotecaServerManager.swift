@@ -25,12 +25,23 @@ final class VideotecaServerManager: ObservableObject {
 
     func prepare() {
         if isReady {
-            startPollingCounts()
+            if pollTask == nil { startPollingCounts() }
             return
         }
-        prepareTask?.cancel()
+        if prepareTask != nil { return }
         statusMessage = nil
-        prepareTask = Task { await ensureRunning() }
+        prepareTask = Task { [weak self] in
+            await self?.ensureRunning()
+            self?.prepareTask = nil
+        }
+    }
+
+    /// Called when the page or the badge poll can't reach visor.py (stopped or crashed):
+    /// shows the loading state again and relaunches the server if needed.
+    func recoverAfterLoadFailure() {
+        guard prepareTask == nil else { return }
+        isReady = false
+        prepare()
     }
 
     func stopIfLaunched() {
@@ -98,34 +109,49 @@ final class VideotecaServerManager: ObservableObject {
     private func startPollingCounts() {
         pollTask?.cancel()
         pollTask = Task { [weak self] in
+            var failures = 0
             while !Task.isCancelled {
-                await self?.refreshPendingCount()
-                try? await Task.sleep(nanoseconds: 4_000_000_000)
+                guard let self else { return }
+                if await self.refreshPendingCount() {
+                    failures = 0
+                } else {
+                    failures += 1
+                    // Two misses in a row (~20 s): visor.py stopped, so bring it back.
+                    if failures >= 2 {
+                        failures = 0
+                        self.recoverAfterLoadFailure()
+                    }
+                }
+                // /estado reads the downloader log, so keep the badge poll light.
+                try? await Task.sleep(nanoseconds: Self.badgePollInterval)
             }
         }
     }
 
-    func refreshPendingCount() async {
-        guard let url = URL(string: "http://127.0.0.1:51111/estado") else { return }
+    private static let badgePollInterval: UInt64 = 10_000_000_000
+
+    @discardableResult
+    func refreshPendingCount() async -> Bool {
+        guard let url = URL(string: "http://127.0.0.1:51111/estado") else { return false }
         var request = URLRequest(url: url)
         request.timeoutInterval = 1.2
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
             guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
                   let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-                return
+                return false
             }
             let recuperaciones = json["n_pendientes"] as? Int ?? 0
             let borradas = json["n_borradas_mac"] as? Int ?? 0
             let retiradas = json["n_retiradas_ytm"] as? Int ?? 0
             let total = recuperaciones + borradas + retiradas
-            await MainActor.run {
-                if self.pendingCount != total {
-                    self.pendingCount = total
-                }
+            if pendingCount != total {
+                pendingCount = total
             }
+            return true
         } catch {
             // The visor may be briefly down; keep the last known count.
+            return false
         }
     }
 

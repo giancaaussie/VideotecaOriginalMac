@@ -16,11 +16,11 @@ enum M3UImportError: Error, LocalizedError {
     var errorDescription: String? {
         switch self {
         case .fileReadFailed(let filename):
-            return "Could not read file '\(filename)'"
+            return "No se pudo leer el archivo «\(filename)»"
         case .invalidFormat(let filename):
-            return "File '\(filename)' has invalid M3U format"
+            return "El archivo «\(filename)» no tiene un formato M3U válido"
         case .emptyFile(let filename):
-            return "File '\(filename)' contains no tracks"
+            return "El archivo «\(filename)» no tiene temas"
         }
     }
 }

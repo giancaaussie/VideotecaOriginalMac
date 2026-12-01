@@ -18,7 +18,7 @@ enum EntityMergeError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .entityNotFound(let name):
-            return "Could not find the entity to merge: \(name)"
+            return "No encontré lo que querías fusionar: \(name)"
         }
     }
 }

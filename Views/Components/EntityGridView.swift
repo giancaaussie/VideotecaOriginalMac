@@ -56,7 +56,7 @@ final class EntityArtworkCache: @unchecked Sendable {
     private let loadQueue: OperationQueue = {
         let queue = OperationQueue()
         queue.maxConcurrentOperationCount = max(2, ProcessInfo.processInfo.activeProcessorCount / 2)
-        queue.qualityOfService = .utility
+        queue.qualityOfService = .userInitiated
         return queue
     }()
 
@@ -64,8 +64,8 @@ final class EntityArtworkCache: @unchecked Sendable {
     private static let bytesPerImage = pixelSize * pixelSize * 4
 
     init() {
-        cache.countLimit = 500
-        cache.totalCostLimit = 80 * 1024 * 1024
+        cache.countLimit = 1_000
+        cache.totalCostLimit = 140 * 1024 * 1024
     }
 
     private func cacheKey(for entity: any Entity, isDark: Bool) -> NSString {
@@ -108,53 +108,31 @@ final class EntityArtworkCache: @unchecked Sendable {
         }
     }
     
+    /// Downsampled straight to 2x the grid size (no full-size decode), rounded corners baked in.
     private func createRenderedImage(from data: Data) -> NSImage? {
-        guard let nsImage = NSImage(data: data),
-              let cgImage = nsImage.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+        let pointSize = ViewDefaults.gridArtworkSize
+        let pixelSize = Int(pointSize * 2)
+        guard let cgImage = ArtworkThumbnailer.squareThumbnail(from: data, pixelSize: pixelSize, cornerRadius: 16) else {
             return nil
         }
-
-        // Rasterize at 2x to provide enough pixels for Retina displays
-        let pointSize = ViewDefaults.gridArtworkSize
-        let scale: CGFloat = 2
-        let pixelSize = Int(pointSize * scale)
-        let srcWidth = cgImage.width
-        let srcHeight = cgImage.height
-
-        // Aspect-fill: crop to centered square region from source
-        let cropRect: CGRect
-        if srcWidth > srcHeight {
-            let offset = (srcWidth - srcHeight) / 2
-            cropRect = CGRect(x: offset, y: 0, width: srcHeight, height: srcHeight)
-        } else {
-            let offset = (srcHeight - srcWidth) / 2
-            cropRect = CGRect(x: 0, y: offset, width: srcWidth, height: srcWidth)
-        }
-
-        guard let croppedCG = cgImage.cropping(to: cropRect) else { return nil }
-
-        // Draw into a square context with rounded corners via clipping path
-        guard let context = CGContext(
-            data: nil,
-            width: pixelSize,
-            height: pixelSize,
-            bitsPerComponent: 8,
-            bytesPerRow: 0,
-            space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
-        ) else { return nil }
-
-        let drawRect = CGRect(x: 0, y: 0, width: pixelSize, height: pixelSize)
-        let cornerRadius: CGFloat = 8 * scale
-        let path = CGPath(roundedRect: drawRect, cornerWidth: cornerRadius, cornerHeight: cornerRadius, transform: nil)
-        context.addPath(path)
-        context.clip()
-        context.interpolationQuality = .high
-        context.draw(croppedCG, in: drawRect)
-
-        guard let finalCG = context.makeImage() else { return nil }
-        return NSImage(cgImage: finalCG, size: NSSize(width: pointSize, height: pointSize))
+        return NSImage(cgImage: cgImage, size: NSSize(width: pointSize, height: pointSize))
     }
+
+    /// Renders the first screens of Álbumes / Artistas ahead of time so they open with
+    /// covers already in place. Bounded so it stays within the cache budget.
+    func prewarm(_ entities: [any Entity], isDark: Bool) {
+        let pending = entities.filter { getCachedImage(for: $0, isDark: isDark) == nil }
+        guard !pending.isEmpty else { return }
+        prewarmTask?.cancel()
+        prewarmTask = Task.detached(priority: .utility) { [self] in
+            for entity in pending {
+                if Task.isCancelled { return }
+                _ = await loadImage(for: entity, isDark: isDark)
+            }
+        }
+    }
+
+    private var prewarmTask: Task<Void, Never>?
 }
 
 // MARK: - Grid Item for Album and Artist views
@@ -171,15 +149,32 @@ private struct EntityGridItem<T: Entity>: View {
     @Environment(\.colorScheme)
     private var colorScheme
 
+    /// Cache hits draw on the very first frame, so prewarmed covers never pop in.
+    private var displayedImage: NSImage? {
+        EntityArtworkCache.shared.getCachedImage(for: entity, isDark: colorScheme == .dark) ?? renderedImage
+    }
+
     var body: some View {
         VStack(spacing: 8) {
             Group {
-                if let image = renderedImage {
+                if let image = displayedImage {
                     Image(nsImage: image)
                         .resizable()
                         .interpolation(.high)
                         .frame(width: artworkSize, height: artworkSize)
-                        .shadow(color: .black.opacity(0.2), radius: artworkSize < 130 ? 6 : 10, x: 0, y: artworkSize < 130 ? 3 : 5)
+                        // A shape shadow has a known path, so Core Animation doesn't need an
+                        // offscreen pass per cover while scrolling (an image shadow does).
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(Color.black.opacity(0.35))
+                                .shadow(
+                                    color: .black.opacity(0.2),
+                                    radius: artworkSize < 130 ? 6 : 10,
+                                    x: 0,
+                                    y: artworkSize < 130 ? 3 : 5
+                                )
+                                .padding(1)
+                        )
                 } else {
                     Rectangle()
                         .fill(Color.gray.opacity(0.2))
@@ -263,9 +258,8 @@ private struct EntityGridItem<T: Entity>: View {
     private func loadArtwork() async {
         let isDark = colorScheme == .dark
 
-        // Serve cache hits synchronously to avoid placeholder flicker on scroll recycle
-        if let cached = EntityArtworkCache.shared.getCachedImage(for: entity, isDark: isDark) {
-            renderedImage = cached
+        // Cache hits are drawn synchronously by `displayedImage`.
+        if EntityArtworkCache.shared.getCachedImage(for: entity, isDark: isDark) != nil {
             return
         }
 
@@ -325,10 +319,14 @@ private struct EntityLibraryRow<T: Entity>: View {
 
     private let thumbSize: CGFloat = 44
 
+    private var displayedImage: NSImage? {
+        EntityArtworkCache.shared.getCachedImage(for: entity, isDark: colorScheme == .dark) ?? renderedImage
+    }
+
     var body: some View {
         HStack(spacing: 12) {
             Group {
-                if let image = renderedImage {
+                if let image = displayedImage {
                     Image(nsImage: image)
                         .resizable()
                         .interpolation(.high)
@@ -398,8 +396,7 @@ private struct EntityLibraryRow<T: Entity>: View {
 
     private func loadArtwork() async {
         let isDark = colorScheme == .dark
-        if let cached = EntityArtworkCache.shared.getCachedImage(for: entity, isDark: isDark) {
-            renderedImage = cached
+        if EntityArtworkCache.shared.getCachedImage(for: entity, isDark: isDark) != nil {
             return
         }
         renderedImage = nil

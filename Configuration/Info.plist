@@ -25,6 +25,75 @@
     <string>$(MARKETING_VERSION)</string>
     <key>CFBundleVersion</key>
     <string>$(CURRENT_PROJECT_VERSION)</string>
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Audio</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Owner</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>public.audio</string>
+                <string>public.mp3</string>
+                <string>com.apple.m4a-audio</string>
+                <string>public.mpeg-4-audio</string>
+                <string>public.aac-audio</string>
+                <string>org.xiph.flac</string>
+                <string>com.microsoft.waveform-audio</string>
+                <string>public.aiff-audio</string>
+                <string>public.aifc-audio</string>
+                <string>com.apple.coreaudio-format</string>
+                <string>org.xiph.ogg</string>
+                <string>org.xiph.ogg-audio</string>
+                <string>org.xiph.opus</string>
+                <string>public.ac3-audio</string>
+                <string>com.apple.protected-mpeg-4-audio</string>
+            </array>
+            <key>CFBundleTypeExtensions</key>
+            <array>
+                <string>mp3</string>
+                <string>m4a</string>
+                <string>m4b</string>
+                <string>aac</string>
+                <string>flac</string>
+                <string>wav</string>
+                <string>wave</string>
+                <string>aif</string>
+                <string>aiff</string>
+                <string>aifc</string>
+                <string>caf</string>
+                <string>ogg</string>
+                <string>oga</string>
+                <string>opus</string>
+                <string>alac</string>
+                <string>wma</string>
+                <string>ac3</string>
+            </array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Playlist</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Owner</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>public.m3u-playlist</string>
+                <string>public.mpeg-4-audio-playlist</string>
+                <string>com.apple.mpegurl</string>
+                <string>public.playlist</string>
+            </array>
+            <key>CFBundleTypeExtensions</key>
+            <array>
+                <string>m3u</string>
+                <string>m3u8</string>
+            </array>
+        </dict>
+    </array>
     <key>CFBundleURLTypes</key>
     <array>
         <dict>

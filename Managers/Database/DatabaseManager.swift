@@ -193,15 +193,15 @@ enum DatabaseError: Error {
     var localizedDescription: String {
         switch self {
         case .invalidTrackId:
-            return "Invalid track ID"
+            return "ID de tema no válido"
         case .invalidFolderId:
-            return "Invalid folder ID"
+            return "ID de carpeta no válido"
         case .updateFailed:
-            return "Failed to update database"
+            return "No se pudo actualizar la base de datos"
         case .migrationFailed(let message):
-            return "Migration failed: \(message)"
+            return "Falló la migración: \(message)"
         case .scanFailed(let message):
-            return "Scan failed: \(message)"
+            return "Falló el escaneo: \(message)"
         }
     }
 }

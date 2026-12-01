@@ -12,7 +12,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
     internal var updaterController: SPUStandardUpdaterController?
     
     func application(_ application: NSApplication, open urls: [URL]) {
-        for url in urls {
+        // Audio files from Finder play in Videoteca; petrichor:// links keep their handler.
+        let fileURLs = urls.filter(\.isFileURL)
+        if !fileURLs.isEmpty {
+            AudioFileOpener.open(fileURLs)
+        }
+        for url in urls where !url.isFileURL {
             URLSchemeHandler.handle(url)
         }
     }

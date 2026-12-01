@@ -5,6 +5,7 @@
 // the methods internally also use DatabaseManager methods to work with database.
 //
 
+import AppKit
 import Foundation
 
 extension LibraryManager {
@@ -191,10 +192,24 @@ extension LibraryManager {
                 self.tracks = loadedTracks
                 self.updateSearchResults()
             }
+            // Decode every cover into the thumbnail cache in the background so Temas,
+            // Favoritos, Géneros, Décadas and Años scroll with artwork already in place.
+            TrackArtworkCache.shared.prewarm(loadedTracks)
         }
     }
 
+    /// Renders the first screens of Álbumes and Artistas (in their on-screen order) ahead
+    /// of time, so switching to those sections shows covers with no pop-in.
+    @MainActor
+    func prewarmEntityArtwork(limit: Int = 120) {
+        let isDark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let albums: [any Entity] = Array(cachedAlbumEntities.prefix(limit))
+        let artists: [any Entity] = Array(cachedArtistEntities.filter { $0.artworkData != nil }.prefix(limit))
+        EntityArtworkCache.shared.prewarm(albums + artists, isDark: isDark)
+    }
+
     func updateArtistEntityArtwork(name: String, artworkData: Data?) {
+        ArtistSidebarPhoto.invalidate(artistName: name)
         if let index = cachedArtistEntities.firstIndex(where: { $0.name == name }) {
             let old = cachedArtistEntities[index]
             cachedArtistEntities[index] = ArtistEntity(
@@ -525,6 +540,7 @@ extension LibraryManager {
                     ArtistParser.setLibraryArtists(namesByRole)
                 }
                 Logger.info("Loaded \(loaded.0.count) artists and \(loaded.1.count) albums")
+                self.prewarmEntityArtwork()
             }
             entityLoadTaskGeneration = generation
             entityLoadTask = task

@@ -9,7 +9,7 @@ struct SearchInputField: NSViewRepresentable {
     
     init(
         text: Binding<String>,
-        placeholder: String = "Search...",
+        placeholder: String = "Buscar…",
         fontSize: CGFloat = 12,
         shouldFocus: Bool = false
     ) {

@@ -28,7 +28,18 @@ final class GiancapaloozaServerManager: ObservableObject {
         if isReady { return }
         if prepareTask != nil { return }
         statusMessage = nil
-        prepareTask = Task { await ensureRunning() }
+        prepareTask = Task { [weak self] in
+            await self?.ensureRunning()
+            self?.prepareTask = nil
+        }
+    }
+
+    /// Called by the web view when the page can't load (server stopped or crashed):
+    /// shows the loading state again and relaunches embed_server.py if needed.
+    func recoverAfterLoadFailure() {
+        guard prepareTask == nil else { return }
+        isReady = false
+        prepare()
     }
 
     func stopIfLaunched() {

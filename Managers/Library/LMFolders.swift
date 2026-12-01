@@ -14,7 +14,7 @@ private enum FolderAccessError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .unavailable(let name):
-            return "Folder '\(name)' is unavailable or cannot be read"
+            return "La carpeta «\(name)» no está disponible o no se puede leer"
         }
     }
 }

@@ -32,8 +32,22 @@ private enum EntityNamespaces {
 
 extension Data {
     /// Stable content identity for artwork caches. Byte count alone collides for replacements.
+    ///
+    /// Hashes the byte count plus the first and last 16 KB instead of the whole cover:
+    /// this runs inside list/grid cell bodies on the main thread, and hashing every byte
+    /// of a 1 MB cover on each render caused visible scroll hitches.
     var artworkFingerprint: String {
-        SHA256.hash(data: self).map { String(format: "%02x", $0) }.joined()
+        let window = 16 * 1024
+        var hasher = SHA256()
+        var length = UInt64(count).littleEndian
+        Swift.withUnsafeBytes(of: &length) { hasher.update(bufferPointer: $0) }
+        if count <= window * 2 {
+            hasher.update(data: self)
+        } else {
+            hasher.update(data: self.prefix(window))
+            hasher.update(data: self.suffix(window))
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 }
 

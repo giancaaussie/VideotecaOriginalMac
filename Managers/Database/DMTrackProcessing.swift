@@ -184,7 +184,7 @@ extension DatabaseManager {
                     let currentProcessed = await scanState.getProcessedCount()
                     
                     await MainActor.run {
-                        self.scanStatusMessage = "Processing: \(currentProcessed)/\(totalFiles) files in \(folderName)"
+                        self.scanStatusMessage = "Procesando \(currentProcessed) de \(totalFiles) archivos en \(folderName)"
                     }
                 }
             }

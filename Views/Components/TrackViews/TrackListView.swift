@@ -111,6 +111,17 @@ struct TrackListView: View {
         .accessibilityLabel(String(localized: "Música nueva"))
         .accessibilityValue(selectedTrack.map(accessibilityDescription) ?? "")
         .onAppear(perform: initializeSortedTracks)
+        .onDisappear {
+            let before = TrackSelectionStore.shared.tracks
+            TrackSelectionStore.shared.clear(ifOwnedBy: tracks)
+            if !before.isEmpty, TrackSelectionStore.shared.tracks.isEmpty {
+                NotificationCenter.default.post(
+                    name: .trackTableSelectionDidChange,
+                    object: nil,
+                    userInfo: ["tracks": [Track]()]
+                )
+            }
+        }
         .onChange(of: tracks) { _, newTracks in
             guard !newTracks.isEmpty else {
                 sortGeneration += 1

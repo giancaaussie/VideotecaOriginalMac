@@ -12,6 +12,26 @@ final class TrackSelectionStore {
     func set(_ tracks: [Track]) {
         self.tracks = tracks
     }
+
+    /// Drops the selection when the list that owns it leaves the screen, so ⌘⌫ never
+    /// targets tracks the user can no longer see (for example after switching to Descubrir).
+    func clear(ifOwnedBy visibleTracks: [Track]) {
+        guard !tracks.isEmpty else { return }
+        let visible = Set(visibleTracks.map(Self.key))
+        if tracks.allSatisfy({ visible.contains(Self.key($0)) }) {
+            tracks = []
+        }
+    }
+
+    /// Forgets tracks that were just moved to the Trash.
+    func remove(_ removed: [Track]) {
+        let gone = Set(removed.map(Self.key))
+        tracks.removeAll { gone.contains(Self.key($0)) }
+    }
+
+    private static func key(_ track: Track) -> String {
+        track.trackId.map { "id:\($0)" } ?? "path:\(track.url.path)"
+    }
 }
 
 /// App-wide ⌘⌫ handler. SwiftUI `.onKeyPress` and menu `keyboardShortcut` often never

@@ -39,15 +39,15 @@ public enum AudioPlayerError: Error {
     var localizedDescription: String {
         switch self {
         case .fileNotFound:
-            return "Audio file not found"
+            return "No se encontró el archivo de audio"
         case .invalidFormat:
-            return "Unsupported audio format"
+            return "Formato de audio no compatible"
         case .engineError(let error):
-            return "Audio engine error: \(error.localizedDescription)"
+            return "Error del motor de audio: \(error.localizedDescription)"
         case .seekError:
-            return "Failed to seek to position"
+            return "No se pudo saltar a esa posición"
         case .invalidState:
-            return "Invalid player state for this operation"
+            return "El reproductor no está listo para eso"
         }
     }
 }

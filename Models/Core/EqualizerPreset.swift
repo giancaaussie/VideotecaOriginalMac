@@ -36,139 +36,139 @@ public enum EqualizerPreset: String, CaseIterable {
             return (
                 [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
                 String(localized: "Flat"),
-                "No adjustments"
+                "Sin ajustes"
             )
         case .acoustic:
             return (
                 [5, 4, 3, 1, 2, 2, 3, 3, 3, 2],
                 String(localized: "Acoustic"),
-                "Enhanced clarity and warmth for acoustic music"
+                "Más claridad y calidez para música acústica"
             )
         case .rock:
             return (
                 [4, 3, -1, -1, 1, 2, 3, 3, 3, 3],
                 String(localized: "Rock"),
-                "Enhanced bass and treble with boosted mids"
+                "Graves y agudos realzados con medios presentes"
             )
         case .pop:
             return (
                 [-1, -1, 0, 2, 4, 4, 2, 0, -1, -1],
                 String(localized: "Pop"),
-                "Boosted mids with controlled bass and treble"
+                "Medios realzados con graves y agudos controlados"
             )
         case .jazz:
             return (
                 [3, 2, 1, 2, -1, -1, 0, 1, 2, 3],
                 String(localized: "Jazz"),
-                "Enhanced warmth with clear highs"
+                "Más calidez con agudos claros"
             )
         case .classical:
             return (
                 [4, 3, 2, 0, 0, 0, -1, -2, -2, -3],
                 String(localized: "Classical"),
-                "Natural sound with enhanced clarity"
+                "Sonido natural con más claridad"
             )
         case .electronic:
             return (
                 [6, 5, 3, 0, -2, 0, 2, 3, 4, 5],
                 String(localized: "Electronic"),
-                "Strong bass with crystal clear highs"
+                "Graves potentes con agudos cristalinos"
             )
         case .dance:
             return (
                 [5, 6, 4, 0, 2, 3, 4, 3, 2, 1],
                 String(localized: "Dance"),
-                "Strong bass with punchy mids"
+                "Graves potentes con medios con pegada"
             )
         case .hipHop:
             return (
                 [7, 6, 3, 2, -1, -1, 1, 2, 3, 4],
                 String(localized: "Hip-Hop"),
-                "Heavy bass with vocal clarity"
+                "Graves pesados con voces claras"
             )
         case .rnb:
             return (
                 [6, 5, 2, -1, -2, 1, 2, 2, 3, 4],
                 String(localized: "R&B"),
-                "Smooth bass with vocal presence"
+                "Graves suaves con voces presentes"
             )
         case .latin:
             return (
                 [4, 3, 0, 0, -1, -1, 2, 3, 4, 5],
                 String(localized: "Latin"),
-                "Bright and energetic sound"
+                "Sonido brillante y enérgico"
             )
         case .increaseBass:
             return (
                 [8, 7, 6, 4, 2, 0, 0, 0, 0, 0],
                 String(localized: "Bass Booster"),
-                "Maximum bass boost"
+                "Máximo refuerzo de graves"
             )
         case .reduceBass:
             return (
                 [-6, -5, -4, -2, -1, 0, 0, 0, 0, 0],
                 String(localized: "Bass Reducer"),
-                "Reduced bass frequencies"
+                "Graves reducidos"
             )
         case .increaseTreble:
             return (
                 [0, 0, 0, 0, 0, 2, 4, 6, 7, 8],
                 String(localized: "Treble Booster"),
-                "Maximum treble boost"
+                "Máximo refuerzo de agudos"
             )
         case .reduceTreble:
             return (
                 [0, 0, 0, 0, 0, -1, -2, -4, -5, -6],
                 String(localized: "Treble Reducer"),
-                "Reduced treble frequencies"
+                "Agudos reducidos"
             )
         case .increaseVocals:
             return (
                 [-2, -1, -1, 1, 3, 4, 4, 3, 1, 0],
                 String(localized: "Vocal Booster"),
-                "Enhanced vocal presence"
+                "Más presencia vocal"
             )
         case .deep:
             return (
                 [7, 6, 4, 2, 1, -1, -2, -3, -3, -4],
                 String(localized: "Deep"),
-                "Maximum bass presence"
+                "Máxima presencia de graves"
             )
         case .lounge:
             return (
                 [-3, -2, -1, 1, 3, 2, 0, -1, 2, 1],
                 String(localized: "Lounge"),
-                "Smooth and relaxed sound"
+                "Sonido suave y relajado"
             )
         case .piano:
             return (
                 [-1, 0, 1, 2, 3, 2, 1, 3, 4, 3],
                 String(localized: "Piano"),
-                "Clarity for piano and strings"
+                "Claridad para piano y cuerdas"
             )
         case .spokenWord:
             return (
                 [-3, -2, 0, 1, 3, 4, 4, 3, 2, 0],
                 String(localized: "Spoken Word"),
-                "Enhanced vocal clarity for podcasts"
+                "Voces más claras para podcasts"
             )
         case .smallSpeakers:
             return (
                 [5, 4, 3, 2, 1, 0, -1, -2, -2, -3],
                 String(localized: "Small Speakers"),
-                "Optimized for small speakers"
+                "Pensado para parlantes pequeños"
             )
         case .loudness:
             return (
                 [6, 4, 0, 0, 0, 0, -1, 3, 5, 6],
                 String(localized: "Loudness"),
-                "Enhanced perceived loudness"
+                "Más volumen percibido"
             )
         case .wow:
             return (
                 [8, 7, 5, 2, 1, 1, 2, 3, 4, 3],
                 String(localized: "Wow"),
-                "Extreme enhancement for maximum impact"
+                "Realce extremo para máximo impacto"
             )
         }
     }

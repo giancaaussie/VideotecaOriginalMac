@@ -712,10 +712,10 @@ extension DatabaseManager {
         do {
             rootValues = try folderURL.resourceValues(forKeys: [.isDirectoryKey, .isReadableKey])
         } catch {
-            throw DatabaseError.scanFailed("Folder is unavailable or unreadable")
+            throw DatabaseError.scanFailed("la carpeta no está disponible o no se puede leer")
         }
         guard rootValues.isDirectory == true, rootValues.isReadable == true else {
-            throw DatabaseError.scanFailed("Folder is unavailable or unreadable")
+            throw DatabaseError.scanFailed("la carpeta no está disponible o no se puede leer")
         }
 
         var failedPaths: [String] = []
@@ -729,7 +729,7 @@ extension DatabaseManager {
                 return true
             }
         ) else {
-            throw DatabaseError.scanFailed("Unable to enumerate folder contents")
+            throw DatabaseError.scanFailed("no se pudo listar el contenido de la carpeta")
         }
 
         var musicFiles: [URL] = []

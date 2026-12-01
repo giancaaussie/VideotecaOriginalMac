@@ -178,6 +178,9 @@ struct TrackTableView: View {
                 rebuildArtistTrackSections()
                 hasInitializedCustomization = true
             }
+            .onDisappear {
+                releaseSelectionOwnership(tracks)
+            }
             .onReceive(NotificationCenter.default.publisher(for: .playEntityTracks)) { notification in
                 handlePlayEntityNotification(notification)
             }
@@ -508,6 +511,19 @@ struct TrackTableView: View {
     
     // MARK: - Column Customization Persistence
 
+    /// Clears the shared ⌘⌫ selection when this table leaves the screen and still owns it.
+    private func releaseSelectionOwnership(_ ownTracks: [Track]) {
+        let before = TrackSelectionStore.shared.tracks
+        TrackSelectionStore.shared.clear(ifOwnedBy: ownTracks)
+        if !before.isEmpty, TrackSelectionStore.shared.tracks.isEmpty {
+            NotificationCenter.default.post(
+                name: .trackTableSelectionDidChange,
+                object: nil,
+                userInfo: ["tracks": [Track]()]
+            )
+        }
+    }
+
     private func saveColumnCustomization(_ newValue: TableColumnCustomization<Track>) {
         do {
             let data = try JSONEncoder().encode(newValue)
@@ -708,79 +724,118 @@ private extension TrackTableView {
 
 // MARK: - Track Artwork Cache
 
+/// Downsampled cover thumbnails shared by every track list (Temas, Favoritos, detail
+/// views, Descubrir). Keyed by artwork content, so the 3,000+ tracks that share ~2,000
+/// album covers decode each cover only once, and prewarmed in the background at launch.
 final class TrackArtworkCache: @unchecked Sendable {
     static let shared = TrackArtworkCache()
+    static let listPixelSize = Int(ViewDefaults.listArtworkSize * 2)
+
     private let cache = NSCache<NSString, NSImage>()
     private let loadQueue: OperationQueue = {
         let queue = OperationQueue()
         queue.maxConcurrentOperationCount = max(2, ProcessInfo.processInfo.activeProcessorCount / 2)
-        queue.qualityOfService = .utility
+        queue.qualityOfService = .userInitiated
         return queue
     }()
-
-    private static let pixelSize = Int(ViewDefaults.listArtworkSize * 2)
-    private static let bytesPerImage = pixelSize * pixelSize * 4
+    private let prewarmLock = NSLock()
+    private var prewarmTask: Task<Void, Never>?
 
     init() {
-        cache.countLimit = 500
-        cache.totalCostLimit = 32 * 1024 * 1024
+        cache.countLimit = 8_000
+        cache.totalCostLimit = 128 * 1024 * 1024
     }
 
+    /// Identity for `.task(id:)`: changes when the track's cover changes.
     func artworkIdentity(for track: Track) -> String {
         let trackIdentity = track.trackId?.description ?? track.url.path
         let fingerprint = track.artworkFingerprint ?? "none"
         return "\(trackIdentity)-\(fingerprint)-trackCell"
     }
 
-    private func cacheKey(for track: Track) -> NSString {
-        artworkIdentity(for: track) as NSString
+    private func cacheKey(for track: Track, pixelSize: Int) -> NSString? {
+        guard let fingerprint = track.artworkFingerprint else { return nil }
+        return "\(fingerprint)-\(pixelSize)" as NSString
     }
 
-    func getCachedImage(for track: Track) -> NSImage? {
-        cache.object(forKey: cacheKey(for: track))
+    func getCachedImage(for track: Track, pixelSize: Int = listPixelSize) -> NSImage? {
+        guard let key = cacheKey(for: track, pixelSize: pixelSize) else { return nil }
+        return cache.object(forKey: key)
     }
 
-    func loadImage(for track: Track) async -> NSImage? {
-        let key = cacheKey(for: track)
-
+    func loadImage(for track: Track, pixelSize: Int = listPixelSize) async -> NSImage? {
+        guard let key = cacheKey(for: track, pixelSize: pixelSize),
+              let data = track.albumArtworkData else { return nil }
         if let cached = cache.object(forKey: key) {
             return cached
         }
-
         return await loadQueue.renderArtwork { [self] in
-            // Re-check cache — another operation may have loaded it while queued
-            if let cached = cache.object(forKey: key) {
-                return cached
-            }
-
-            // Decode with NSImage(data:) and resize via CGContext to avoid
-            // CGImageSource errors under concurrent load from rapid scrolling
-            guard let data = track.albumArtworkData,
-                  let nsImage = NSImage(data: data),
-                  let cgImage = nsImage.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
-                return nil
-            }
-
-            let size = Int(ViewDefaults.listArtworkSize * 2)
-            guard let context = CGContext(
-                data: nil,
-                width: size,
-                height: size,
-                bitsPerComponent: 8,
-                bytesPerRow: 0,
-                space: CGColorSpaceCreateDeviceRGB(),
-                bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
-            ) else { return nil }
-
-            context.interpolationQuality = .high
-            context.draw(cgImage, in: CGRect(x: 0, y: 0, width: size, height: size))
-
-            guard let resizedCG = context.makeImage() else { return nil }
-
-            let result = NSImage(cgImage: resizedCG, size: NSSize(width: size, height: size))
-            cache.setObject(result, forKey: key, cost: Self.bytesPerImage)
-            return result
+            render(data: data, key: key, pixelSize: pixelSize)
         }
+    }
+
+    /// Decodes every distinct cover in `tracks` into the cache, off the main thread and at
+    /// low priority, so rows show artwork immediately with no placeholder pop-in.
+    /// A newer call (e.g. after a rescan) replaces an unfinished one.
+    func prewarm(_ tracks: [Track], pixelSize: Int = listPixelSize) {
+        var seen = Set<String>()
+        var jobs: [(NSString, Data)] = []
+        jobs.reserveCapacity(min(tracks.count, 4_000))
+        for track in tracks {
+            guard let fingerprint = track.artworkFingerprint,
+                  let data = track.albumArtworkData,
+                  seen.insert(fingerprint).inserted else { continue }
+            let key = "\(fingerprint)-\(pixelSize)" as NSString
+            if cache.object(forKey: key) == nil {
+                jobs.append((key, data))
+            }
+        }
+        guard !jobs.isEmpty else { return }
+
+        prewarmLock.lock()
+        prewarmTask?.cancel()
+        prewarmTask = Task.detached(priority: .utility) { [self] in
+            let started = Date()
+            var rendered = 0
+            await withTaskGroup(of: Void.self) { group in
+                var next = 0
+                let lanes = 2
+                func enqueue() {
+                    guard next < jobs.count else { return }
+                    let (key, data) = jobs[next]
+                    next += 1
+                    group.addTask(priority: .utility) {
+                        guard !Task.isCancelled else { return }
+                        if self.cache.object(forKey: key) == nil {
+                            _ = self.render(data: data, key: key, pixelSize: pixelSize)
+                        }
+                    }
+                }
+                for _ in 0..<lanes { enqueue() }
+                while await group.next() != nil {
+                    rendered += 1
+                    if Task.isCancelled { group.cancelAll(); return }
+                    enqueue()
+                }
+            }
+            let elapsed = Date().timeIntervalSince(started)
+            Logger.info("Prewarmed \(rendered) track covers in \(String(format: "%.1f", elapsed))s")
+        }
+        prewarmLock.unlock()
+    }
+
+    @discardableResult
+    private func render(data: Data, key: NSString, pixelSize: Int) -> NSImage? {
+        if let cached = cache.object(forKey: key) {
+            return cached
+        }
+        guard let cgImage = ArtworkThumbnailer.squareThumbnail(from: data, pixelSize: pixelSize) else {
+            return nil
+        }
+        let point = CGFloat(pixelSize) / 2
+        let image = NSImage(cgImage: cgImage, size: NSSize(width: point, height: point))
+        cache.setObject(image, forKey: key, cost: pixelSize * pixelSize * 4)
+        return image
     }
 }
 
@@ -795,13 +850,24 @@ private struct TrackTitleCell: View {
     let handlePlayTrack: (Track) -> Void
     let handleTogglePlayPause: () -> Void
 
-    @State private var artworkImage: NSImage?
+    /// Last async-loaded cover, tagged with the identity it belongs to so a recycled
+    /// table cell never flashes the previous row's artwork.
+    @State private var loadedArtwork: (identity: String, image: NSImage)?
+
+    private var displayedArtwork: NSImage? {
+        if let cached = TrackArtworkCache.shared.getCachedImage(for: track) {
+            return cached
+        }
+        guard let loadedArtwork,
+              loadedArtwork.identity == TrackArtworkCache.shared.artworkIdentity(for: track) else { return nil }
+        return loadedArtwork.image
+    }
 
     var body: some View {
         HStack(spacing: 8) {
             if tableRowSize == .expanded {
                 ZStack {
-                    if let image = artworkImage {
+                    if let image = displayedArtwork {
                         Image(nsImage: image)
                             .resizable()
                             .scaledToFill()
@@ -869,17 +935,13 @@ private struct TrackTitleCell: View {
     // MARK: - Private Helpers
 
     private func loadArtwork() async {
-        // Serve from cache synchronously to avoid flicker on re-render
-        if let cached = TrackArtworkCache.shared.getCachedImage(for: track) {
-            artworkImage = cached
-            return
-        }
-
-        artworkImage = nil
+        guard tableRowSize == .expanded else { return }
+        // Cache hits are already drawn synchronously by `displayedArtwork`.
+        if TrackArtworkCache.shared.getCachedImage(for: track) != nil { return }
+        let identity = TrackArtworkCache.shared.artworkIdentity(for: track)
         let image = await TrackArtworkCache.shared.loadImage(for: track)
-
-        if !Task.isCancelled {
-            artworkImage = image
+        if !Task.isCancelled, let image {
+            loadedArtwork = (identity, image)
         }
     }
 

@@ -120,7 +120,7 @@ struct HomeView: View {
                     .accessibilityHidden(!(isGiancapaloozaSelected && homeDetail == nil))
                     .zIndex(isGiancapaloozaSelected && homeDetail == nil ? 2 : 0)
 
-                VideotecaDownloaderView()
+                VideotecaDownloaderView(isActive: isDownloaderSelected && homeDetail == nil)
                     .opacity(isDownloaderSelected && homeDetail == nil ? 1 : 0)
                     .allowsHitTesting(isDownloaderSelected && homeDetail == nil)
                     .accessibilityHidden(!(isDownloaderSelected && homeDetail == nil))
@@ -129,6 +129,15 @@ struct HomeView: View {
         .onAppear {
             GiancapaloozaServerManager.shared.prepare()
             VideotecaServerManager.shared.prepare()
+        }
+        .task {
+            // Preload the library and its covers right after launch (off the main thread),
+            // so Temas opens without a spinner and every section shows artwork instantly.
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            await libraryManager.loadAllTracks()
+            TrackArtworkCache.shared.prewarm(libraryManager.tracks)
+            await libraryManager.loadEntitiesAsync()
+            libraryManager.prewarmEntityArtwork()
         }
         .onChange(of: selectedSidebarItem) { _, newItem in
                 homeDetail = nil
@@ -203,7 +212,7 @@ struct HomeView: View {
         // A specific value opens that entity's detail on top.
         guard !request.value.isEmpty else { return }
 
-        let entity: (any Entity)?
+        let entity: any Entity
         switch request.filterType {
         case .artists, .albumArtists, .composers:
             entity = libraryManager.cachedArtistEntities.first { $0.name == request.value }
@@ -218,14 +227,10 @@ struct HomeView: View {
             }
         case .decades, .years, .genres:
             entity = CategoryEntity(name: request.value, trackCount: 0, filterType: request.filterType)
-        default:
-            entity = nil
         }
 
-        if let entity {
-            detailRoleCarrier = pin
-            homeDetail = .entity(entity)
-        }
+        detailRoleCarrier = pin
+        homeDetail = .entity(entity)
     }
 
     private func pinCount(for pin: PinnedItem) -> Int {
@@ -248,7 +253,9 @@ struct HomeView: View {
     }
 
     private var favoritesView: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        // Filter the library once per render, not once per use.
+        let favorites = displayedFavoriteTracks
+        return VStack(alignment: .leading, spacing: 0) {
             TrackListHeader(
                 title: String(localized: "Favoritos"),
                 sortOrder: $trackTableSortOrder,
@@ -257,7 +264,12 @@ struct HomeView: View {
 
             Divider()
 
-            if displayedFavoriteTracks.isEmpty {
+            if favorites.isEmpty && libraryManager.tracks.isEmpty && libraryManager.globalSearchText.isEmpty {
+                // The library hasn't been read into memory yet: don't claim there are no favorites.
+                ActivityAnimation(size: .large)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .task { await libraryManager.loadAllTracks() }
+            } else if favorites.isEmpty {
                 VStack(spacing: 12) {
                     Image(systemName: Icons.starFill)
                         .font(.system(size: 36, weight: .semibold))
@@ -271,12 +283,12 @@ struct HomeView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 TrackView(
-                    tracks: displayedFavoriteTracks,
+                    tracks: favorites,
                     playlistID: nil,
                     entityID: nil,
                     sortOrder: $trackTableSortOrder,
                     onPlayTrack: { track in
-                        playlistManager.playTrack(track, fromTracks: displayedFavoriteTracks)
+                        playlistManager.playTrack(track, fromTracks: favorites)
                         playlistManager.currentQueueSource = .library
                     },
                     contextMenuItems: { track, _ in

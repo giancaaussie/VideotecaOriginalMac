@@ -329,6 +329,7 @@ private struct DiscoverTrackCard: View {
     let onPlay: () -> Void
 
     @State private var isHovered = false
+    @State private var loadedArtwork: NSImage?
 
     var body: some View {
         Button(action: onPlay) {
@@ -370,12 +371,27 @@ private struct DiscoverTrackCard: View {
         .accessibilityHint("Reproduce este tema")
     }
 
+    /// 112 pt tile at 2x. Decoded off the main thread and cached, instead of decoding the
+    /// full-size cover inside `body` on every hover/re-render.
+    private static let tilePixelSize = 224
+
+    private var displayedArtwork: NSImage? {
+        TrackArtworkCache.shared.getCachedImage(for: track, pixelSize: Self.tilePixelSize) ?? loadedArtwork
+    }
+
     @ViewBuilder private var artwork: some View {
-        if let data = track.albumArtworkData, let image = NSImage(data: data) {
+        if let image = displayedArtwork {
             Image(nsImage: image)
                 .resizable()
                 .interpolation(.high)
                 .scaledToFill()
+        } else if track.albumArtworkData != nil {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.gray.opacity(0.16))
+                .task(id: TrackArtworkCache.shared.artworkIdentity(for: track)) {
+                    let image = await TrackArtworkCache.shared.loadImage(for: track, pixelSize: Self.tilePixelSize)
+                    if !Task.isCancelled { loadedArtwork = image }
+                }
         } else {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(Color.gray.opacity(0.16))

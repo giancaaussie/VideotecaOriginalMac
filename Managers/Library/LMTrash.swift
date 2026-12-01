@@ -88,6 +88,13 @@ extension LibraryManager {
 
         guard !trashed.isEmpty else { return }
 
+        TrackSelectionStore.shared.remove(trashed)
+        NotificationCenter.default.post(
+            name: .trackTableSelectionDidChange,
+            object: nil,
+            userInfo: ["tracks": TrackSelectionStore.shared.tracks]
+        )
+
         appendBorradasMac(trashed)
 
         do {

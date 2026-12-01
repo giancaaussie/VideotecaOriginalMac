@@ -71,5 +71,30 @@ private struct GiancapaloozaWebView: NSViewRepresentable {
 
             decisionHandler(.allow)
         }
+
+        func webView(
+            _ webView: WKWebView,
+            didFailProvisionalNavigation navigation: WKNavigation!,
+            withError error: Error
+        ) {
+            recover(after: error)
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            recover(after: error)
+        }
+
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            webView.reload()
+        }
+
+        private func recover(after error: Error) {
+            let nsError = error as NSError
+            // Ignore cancelled loads (e.g. a quick re-navigation); recover on real failures.
+            if nsError.domain == NSURLErrorDomain, nsError.code == NSURLErrorCancelled { return }
+            Task { @MainActor in
+                GiancapaloozaServerManager.shared.recoverAfterLoadFailure()
+            }
+        }
     }
 }
