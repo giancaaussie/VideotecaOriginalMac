@@ -18,15 +18,26 @@ enum MenuImageVisibility {
         }
     }
 
+    /// `NSMenuItem.preferredImageVisibility` arrived in the macOS 27 SDK. Xcode 26.6's
+    /// MacOSX26.5.sdk does not declare it, so the opt-in goes through the Objective-C
+    /// property and no-ops when the setter is absent.
+    private static let setPreferredImageVisibility = Selector(("setPreferredImageVisibility:"))
+    private static let preferredImageVisibilityKey = "preferredImageVisibility"
+    /// `NSMenuItem.ImageVisibility.visible` on the macOS 27 SDK.
+    private static let visibleImageVisibility = 1
+
     /// Context menus and the status item menu are entirely ours, so every image they carry is intentional.
     /// In the main menu, only an explicit set of items keeps its icon.
-    @available(macOS 27.0, *)
     @MainActor
     private static func apply(to item: NSMenuItem, in menu: NSMenu) {
-        guard item.image != nil, item.preferredImageVisibility != .visible else { return }
+        guard item.image != nil, item.responds(to: setPreferredImageVisibility) else { return }
+        if let current = item.value(forKey: preferredImageVisibilityKey) as? Int,
+           current == visibleImageVisibility {
+            return
+        }
 
         if !isInMainMenu(menu) || isMainMenuIconItem(item, in: menu) {
-            item.preferredImageVisibility = .visible
+            item.setValue(visibleImageVisibility, forKey: preferredImageVisibilityKey)
         }
     }
 
