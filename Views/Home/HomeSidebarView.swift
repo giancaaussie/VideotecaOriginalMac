@@ -10,13 +10,9 @@ struct HomeSidebarView: View {
     @State private var pinnedItemTrackCounts: [Int64: Int] = [:]
     @State private var playlistToDelete: Playlist?
     @State private var showingDeleteConfirmation = false
-    @ObservedObject private var radioManager = InternetRadioManager.shared
-    @AppStorage("internetRadioEnabled")
-    private var internetRadioEnabled = true
 
     private var fixedItemCount: Int {
-        guard libraryManager.hasLocalMusic else { return internetRadioEnabled ? 1 : 0 }
-        return internetRadioEnabled ? HomeSidebarItem.HomeItemType.allCases.count : 2
+        libraryManager.hasLocalMusic ? HomeSidebarItem.HomeItemType.allCases.count : 0
     }
 
     var body: some View {
@@ -92,12 +88,6 @@ struct HomeSidebarView: View {
                 }
             }
         }
-        .onChange(of: radioManager.stations.count) {
-            updateAllItems()
-        }
-        .onChange(of: internetRadioEnabled) {
-            updateAllItems()
-        }
         .onChange(of: pinnedPlaylistCountSignature) {
             // Only rebuild when a *pinned* playlist's count changes. Count changes on
             // non-pinned playlists don't affect anything shown in the Home sidebar.
@@ -124,19 +114,18 @@ struct HomeSidebarView: View {
     }
 
     private func updateAllItems() {
+        let playlistsById = Dictionary(playlistManager.playlists.map { ($0.id, $0) }) { first, _ in first }
+        let pinnedSidebarItems = libraryManager.pinnedItems.compactMap { pinnedItem -> HomeSidebarItem? in
+            let playlist = pinnedItem.playlistId.flatMap { playlistsById[$0] }
+            // Legacy station collections stay in the database but are not a sidebar surface.
+            if playlist?.type == .stations { return nil }
+            let cachedCount = pinnedItemTrackCounts[pinnedItem.id ?? 0] ?? fallbackCount(for: pinnedItem)
+            return HomeSidebarItem(pinnedItem: pinnedItem, trackCount: cachedCount, playlist: playlist)
+        }
+
         if !libraryManager.hasLocalMusic {
-            let playlistsById = Dictionary(playlistManager.playlists.map { ($0.id, $0) }) { first, _ in first }
-            let stationPins = libraryManager.pinnedItems.compactMap { pinnedItem -> HomeSidebarItem? in
-                guard let playlistId = pinnedItem.playlistId,
-                      let playlist = playlistsById[playlistId],
-                      playlist.type == .stations else { return nil }
-                let cachedCount = pinnedItemTrackCounts[pinnedItem.id ?? 0] ?? playlist.trackCount
-                return HomeSidebarItem(pinnedItem: pinnedItem, trackCount: cachedCount, playlist: playlist)
-            }
-            allItems = internetRadioEnabled
-                ? [HomeSidebarItem(type: .internetRadio, stationCount: radioManager.stations.count)] + stationPins
-                : stationPins
-            restoreSelection(defaultType: .internetRadio)
+            allItems = pinnedSidebarItems
+            restoreSelection(defaultType: .discover)
             return
         }
 
@@ -144,18 +133,8 @@ struct HomeSidebarView: View {
             HomeSidebarItem(type: .discover),
             HomeSidebarItem(type: .tracks, trackCount: libraryManager.totalTrackCount)
         ]
-        if internetRadioEnabled {
-            items.append(HomeSidebarItem(type: .internetRadio, stationCount: radioManager.stations.count))
-        }
-        // O(1) playlist lookups instead of a linear scan per pinned item.
-        let playlistsById = Dictionary(playlistManager.playlists.map { ($0.id, $0) }) { first, _ in first }
-        let pinnedSidebarItems = libraryManager.pinnedItems.map { pinnedItem in
-            let cachedCount = pinnedItemTrackCounts[pinnedItem.id ?? 0] ?? fallbackCount(for: pinnedItem)
-            let playlist = pinnedItem.playlistId.flatMap { playlistsById[$0] }
-            return HomeSidebarItem(pinnedItem: pinnedItem, trackCount: cachedCount, playlist: playlist)
-        }
         items.append(contentsOf: pinnedSidebarItems)
-        
+
         allItems = items
         restoreSelection(defaultType: .discover)
         

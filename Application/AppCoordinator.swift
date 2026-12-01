@@ -31,11 +31,6 @@ class AppCoordinator: ObservableObject {
 
         Self.shared = self
 
-        InternetRadioManager.shared.prepareForLaunch(
-            stations: libraryManager.databaseManager.loadStationSummaries()
-        )
-        InternetRadioManager.shared.loadStations()
-
         if let session = sessionStore.load() {
             restorePresentation(from: session)
             restorationGeneration = playbackManager.sourceGeneration
@@ -86,19 +81,7 @@ class AppCoordinator: ObservableObject {
 
     private func makeSession() -> PlaybackSession? {
         let foreground: PlaybackSession.Foreground
-        if let station = playbackManager.currentStation, let stationID = station.id {
-            foreground = .radio(PlaybackSession.RadioForeground(
-                stationID: stationID,
-                artworkID: station.artworkCacheID,
-                presentation: presentation(
-                    title: station.name,
-                    artist: playbackManager.streamNowPlayingTitle ?? station.description ?? "",
-                    album: nil,
-                    duration: nil,
-                    artworkData: station.artworkData
-                )
-            ))
-        } else if let track = playbackManager.currentTrack, track.trackId != nil {
+        if let track = playbackManager.currentTrack, track.trackId != nil {
             let occurrenceID = playlistManager.currentQueue.indices.contains(playlistManager.currentQueueIndex)
                 ? queueOccurrenceID(at: playlistManager.currentQueueIndex)
                 : nil
@@ -209,10 +192,10 @@ class AppCoordinator: ObservableObject {
             break
         case .local(let local):
             playbackManager.restoreUIState(local.presentation, position: local.position)
-        case .radio(let radio):
-            guard let station = libraryManager.databaseManager.loadStation(id: radio.stationID) else { return }
-            let colors = radio.artworkID == station.artworkCacheID ? radio.presentation.artworkColors : nil
-            playbackManager.restoreStation(station, colorSnapshot: colors)
+        case .radio:
+            // Older sessions can still name a station. The queue is restored below;
+            // the stream itself is not.
+            break
         }
     }
 

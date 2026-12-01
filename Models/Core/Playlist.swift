@@ -5,7 +5,8 @@ import GRDB
 enum PlaylistType: String, Codable {
     case regular
     case smart
-    /// Shares the `playlists` table, but its members live in `playlist_stations`.
+    /// Retained so libraries created by v1.7.x still decode. Station collections are
+    /// no longer shown or played; their rows stay in `playlists` and `playlist_stations`.
     case stations
 }
 
@@ -168,20 +169,6 @@ struct Playlist: Identifiable, FetchableRecord, PersistableRecord {
         self.smartCriteria = criteria
     }
     
-    // Station collection initializer
-    init(stationCollectionNamed name: String) {
-        self.id = UUID()
-        self.name = name
-        self.tracks = []
-        self.dateCreated = Date()
-        self.dateModified = Date()
-        self.coverArtworkData = nil
-        self.type = .stations
-        self.isUserEditable = true
-        self.isContentEditable = true
-        self.smartCriteria = nil
-    }
-
     // Database restoration initializer
     init(
         id: UUID,
@@ -446,8 +433,6 @@ struct Playlist: Identifiable, FetchableRecord, PersistableRecord {
         renderCollageArtwork(fromArtwork: collageTracks.map(\.artworkData))
     }
 
-    /// Over raw artwork bytes, so station collections can share it: they have artwork
-    /// but no tracks.
     static func renderCollageArtwork(fromArtwork artwork: [Data?]) -> Data? {
         guard !artwork.isEmpty else { return nil }
 

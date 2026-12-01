@@ -13,6 +13,8 @@ struct PlaybackSession: Codable {
     enum Foreground: Codable {
         case none
         case local(LocalForeground)
+        /// Decode-only. Sessions saved while a station was playing still open; playback
+        /// does not resume the stream.
         case radio(RadioForeground)
     }
 

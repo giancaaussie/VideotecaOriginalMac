@@ -182,11 +182,9 @@ extension DatabaseManager {
                         return []
                     }
                     
-                    if playlist.type == .smart {
-                        // For smart playlists, return empty - let the caller handle it
-                        return []
-                    } else if playlist.type == .stations {
-                        // Station collections hold no tracks.
+                    if playlist.type == .smart || playlist.type == .stations {
+                        // Smart playlists are filled by the caller. Station collections are
+                        // inert legacy rows and hold no local tracks.
                         return []
                     } else {
                         // For regular playlists, fetch tracks using GRDB
@@ -245,9 +243,7 @@ extension DatabaseManager {
                     // re-evaluated against the current library below.
                     let isFrozenSmart = playlist.type == .smart && playlist.smartCriteria?.autoUpdate == false
                     if playlist.type == .stations {
-                        counts[itemId] = try PlaylistStation
-                            .filter(PlaylistStation.Columns.playlistId == playlistId.uuidString)
-                            .fetchCount(db)
+                        counts[itemId] = 0
                     } else if playlist.type == .regular || isFrozenSmart {
                         counts[itemId] = try PlaylistTrack
                             .filter(PlaylistTrack.Columns.playlistId == playlistId.uuidString)

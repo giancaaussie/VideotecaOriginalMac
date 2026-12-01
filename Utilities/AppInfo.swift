@@ -65,8 +65,8 @@ enum AppInfo {
     
     // MARK: - Networking
 
-    /// Refuses https->http redirects for everything sent through it. ATS used to guarantee
-    /// that until the radio feature turned it off process-wide, and credential-bearing
+    /// Refuses https->http redirects for everything sent through it. ATS still allows
+    /// arbitrary loads so a user-supplied artwork URL can be http, and credential-bearing
     /// requests (Last.fm session key, TMDB bearer) go this way. A per-task delegate
     /// overrides it where a caller needs something stricter or different.
     static let urlSession: URLSession = {

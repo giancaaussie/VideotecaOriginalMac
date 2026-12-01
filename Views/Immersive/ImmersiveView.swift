@@ -90,11 +90,9 @@ struct ImmersiveView: View {
         playbackManager.currentTrack != nil
     }
 
-    private var hasStation: Bool { playbackManager.hasStation }
-
     private var effectivePanel: ImmersivePanel {
         if panel == .queue && !playbackManager.canShowCompactPlaybackQueue { return .none }
-        return hasStation && panel == .lyrics ? .none : panel
+        return panel
     }
 
     private var controlsUseArtworkTint: Bool {
@@ -275,7 +273,7 @@ struct ImmersiveView: View {
                     accent: controlColor,
                     neutral: adaptiveText,
                     scale: layout.controlsScale,
-                    compactStreamIndicator: true
+                    compact: true
                 )
                 .frame(height: 14 * layout.controlsScale)
             }
@@ -396,7 +394,7 @@ struct ImmersiveView: View {
 
             PanelToolbarButton(
                 isActive: effectivePanel == .lyrics,
-                isEnabled: hasCurrentTrack && !hasStation,
+                isEnabled: hasCurrentTrack,
                 activeTint: artworkTint,
                 activeHelp: String(localized: "Hide Lyrics"),
                 inactiveHelp: String(localized: "Show Lyrics"),

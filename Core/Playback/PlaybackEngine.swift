@@ -12,7 +12,7 @@ import Foundation
 
 public enum AudioPlayerState {
     case ready
-    /// A network source is connecting or recovering after a dropped transfer.
+    /// The engine is opening a source. Local files rarely stay here.
     case buffering
     case playing
     case paused
@@ -35,7 +35,6 @@ public enum AudioPlayerError: Error {
     case engineError(Error)
     case seekError
     case invalidState
-    case restrictedStreamDestination
 
     var localizedDescription: String {
         switch self {
@@ -49,8 +48,6 @@ public enum AudioPlayerError: Error {
             return "Failed to seek to position"
         case .invalidState:
             return "Invalid player state for this operation"
-        case .restrictedStreamDestination:
-            return "The stream points to a local or restricted network address"
         }
     }
 }
@@ -88,18 +85,6 @@ public struct QueueEntry {
         self.entryId = entryId
         self.url = url
     }
-}
-
-// MARK: - Stream Format
-
-/// Populated for files and streams alike, but only read for streams, which have no
-/// stored library metadata.
-public struct StreamFormat: Equatable {
-    public let sampleRate: Double
-    public let channelCount: Int
-    public let codec: String?
-    /// Bits per second, as the engine reports it - divide by 1000 to display kbps.
-    public let bitrate: Int?
 }
 
 // MARK: - Now Playing Metadata
@@ -156,12 +141,6 @@ public protocol AudioPlayerDelegate: AnyObject {
     // Optional methods with default implementations
     func audioPlayerDidFinishBuffering(player: PlaybackEngine, with entryId: AudioEntryId)
     func audioPlayerDidSkipQueueEntry(player: PlaybackEngine, entryId: AudioEntryId)
-    /// Keyed by ICY header name plus the live `StreamTitle`. Network streams only.
-    func audioPlayerDidReadStreamMetadata(
-        player: PlaybackEngine,
-        entryId: AudioEntryId,
-        metadata: [String: String]
-    )
 }
 
 // MARK: - Default Implementations
@@ -169,11 +148,6 @@ public protocol AudioPlayerDelegate: AnyObject {
 public extension AudioPlayerDelegate {
     func audioPlayerDidFinishBuffering(player: PlaybackEngine, with entryId: AudioEntryId) {}
     func audioPlayerDidSkipQueueEntry(player: PlaybackEngine, entryId: AudioEntryId) {}
-    func audioPlayerDidReadStreamMetadata(
-        player: PlaybackEngine,
-        entryId: AudioEntryId,
-        metadata: [String: String]
-    ) {}
 }
 
 // MARK: - Backend Abstraction
@@ -189,10 +163,7 @@ protocol PlaybackBackend: AnyObject {
     var state: AudioPlayerState { get }
     var currentPlaybackProgress: Double { get }
     var duration: Double { get }
-    var currentStreamFormat: StreamFormat? { get }
 
-    /// Clears the queue and detaches the cursor; the caller rebuilds it for file playback.
-    func playStream(url: URL, entryId: AudioEntryId)
     /// Identity of the source the engine is actually rendering, for correlating callbacks.
     var currentEntryId: AudioEntryId? { get }
 
@@ -296,7 +267,6 @@ protocol PlaybackBackendDelegate: AnyObject {
     func backendUnexpectedError(entryId: AudioEntryId?, error: AudioPlayerError)
     func backendDidFinishBuffering(with entryId: AudioEntryId)
     func backendDidSkipQueueEntry(entryId: AudioEntryId)
-    func backendDidReadStreamMetadata(entryId: AudioEntryId, metadata: [String: String])
 }
 
 // MARK: - PlaybackEngine Facade
@@ -325,17 +295,8 @@ public class PlaybackEngine: NSObject {
         backend.duration
     }
 
-    public var currentStreamFormat: StreamFormat? {
-        backend.currentStreamFormat
-    }
-
-    /// Clears the engine queue; `setQueue` rebuilds it for library playback.
     public var currentEntryId: AudioEntryId? {
         backend.currentEntryId
-    }
-
-    public func playStream(url: URL, entryId: AudioEntryId) {
-        backend.playStream(url: url, entryId: entryId)
     }
 
     // MARK: - Private Properties
@@ -567,9 +528,5 @@ extension PlaybackEngine: PlaybackBackendDelegate {
 
     func backendDidSkipQueueEntry(entryId: AudioEntryId) {
         delegate?.audioPlayerDidSkipQueueEntry(player: self, entryId: entryId)
-    }
-
-    func backendDidReadStreamMetadata(entryId: AudioEntryId, metadata: [String: String]) {
-        delegate?.audioPlayerDidReadStreamMetadata(player: self, entryId: entryId, metadata: metadata)
     }
 }

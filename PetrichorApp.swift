@@ -20,9 +20,6 @@ struct PetrichorApp: App {
     @AppStorage("miniPlayerAlwaysOnTop")
     private var miniPlayerAlwaysOnTop = false
 
-    @AppStorage("internetRadioEnabled")
-    private var internetRadioEnabled = true
-
     @State private var menuUpdateTrigger = UUID()
     @Environment(\.openWindow)
     private var openWindow
@@ -172,11 +169,6 @@ extension PetrichorApp {
             Menu {
                 newPlaylistMenuItem()
                 newPlaylistFromSelectionMenuItem()
-
-                if internetRadioEnabled {
-                    Divider()
-                    newRadioStationMenuItem()
-                }
             } label: {
                 Text("New")
             }
@@ -243,15 +235,6 @@ extension PetrichorApp {
         }
         .keyboardShortcut("n", modifiers: .command)
         .disabled(!appCoordinator.libraryManager.hasLocalMusic)
-    }
-
-    private func newRadioStationMenuItem() -> some View {
-        Button {
-            InternetRadioManager.shared.showAddStation()
-        } label: {
-            Text("Radio Station")
-        }
-        .keyboardShortcut("n", modifiers: [.command, .option])
     }
 
     private func newPlaylistFromSelectionMenuItem() -> some View {

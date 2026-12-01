@@ -62,8 +62,6 @@ struct HomeView: View {
                                 discoverView
                             case .tracks:
                                 tracksView
-                            case .internetRadio:
-                                InternetRadioView()
                             }
                         case .pinned(let pinnedItem):
                             if pinnedItem.itemType == .category, let filterType = pinnedItem.filterType {

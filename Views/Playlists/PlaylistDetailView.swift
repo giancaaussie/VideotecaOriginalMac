@@ -7,11 +7,9 @@ struct PlaylistDetailView: View {
     let onBack: (() -> Void)?
 
     @EnvironmentObject var playlistManager: PlaylistManager
-    @ObservedObject private var radioManager = InternetRadioManager.shared
     @State private var gradientColors: [Color] = []
     @State private var gradientTask: Task<Void, Never>?
     @State private var artworkData: Data?
-    @State private var collageToken = 0
     @State private var showingArtworkEditor = false
     @State private var isArtworkHovered = false
 
@@ -25,10 +23,6 @@ struct PlaylistDetailView: View {
     var colorScheme
     
     @State private var playlistSortOrder = [TrackSortField.dateAdded.getComparator(ascending: true)]
-
-    @State private var stations: [RadioStation] = []
-
-    private var isStationCollection: Bool { playlist?.type == .stations }
 
     // Convenience initializer for when you have a Playlist object
     init(playlist: Playlist, onBack: (() -> Void)? = nil) {
@@ -64,8 +58,6 @@ struct PlaylistDetailView: View {
                 playlistContent
             }
             .task(id: playlistArtworkTaskID) {
-                // Station collections build their cover from stations, not tracks.
-                guard !isStationCollection else { return }
                 let fresh = await playlist.warmArtworkCacheIfNeeded()
                 // nil with empty tracks means "not loaded yet", not "no artwork"
                 if fresh == nil && playlist.tracks.isEmpty { return }
@@ -74,16 +66,9 @@ struct PlaylistDetailView: View {
             }
             .onChange(of: playlistID) {
                 // Fired when this view is reused for a different playlist.
-                stations = []
                 seedArtworkFromCache()
                 loadPlaylistTracksIfNeeded()
                 loadSortPreference()
-            }
-            // An edit rewrites the station but not the collection, so `dateModified` below
-            // never moves; without this the open collection keeps a stale stream URL.
-            .onChange(of: radioManager.stations) {
-                guard isStationCollection else { return }
-                loadPlaylistTracksIfNeeded()
             }
             .onChange(of: playlist.dateModified) {
                 // Fired after an edit (e.g. smart-playlist rules changed) that cleared tracks.
@@ -107,10 +92,8 @@ struct PlaylistDetailView: View {
                 PlaylistArtworkSheet(
                     playlist: playlist,
                     defaultArtworkData: playlist.coverArtworkData == nil ? artworkData : nil,
-                    stationArtworkSources: stations.compactMap(\.artworkData),
                     isPresented: $showingArtworkEditor
                 ) { savedArtwork in
-                    collageToken += 1
                     artworkData = savedArtwork
                     updateGradientColors()
                 }
@@ -149,17 +132,13 @@ struct PlaylistDetailView: View {
             }
             .overlay(alignment: .bottomTrailing) {
                 HStack(spacing: 8) {
-                    if isStationCollection {
-                        StationOptionsDropdown()
-                    } else {
-                        TrackTableOptionsDropdown(
-                            sortOrder: $playlistSortOrder,
-                            tableRowSize: $trackTableRowSize,
-                            playlistID: playlistID,
-                            showCustomSort: playlist?.type == .regular
-                        )
-                        .id(playlistID)
-                    }
+                    TrackTableOptionsDropdown(
+                        sortOrder: $playlistSortOrder,
+                        tableRowSize: $trackTableRowSize,
+                        playlistID: playlistID,
+                        showCustomSort: playlist?.type == .regular
+                    )
+                    .id(playlistID)
                 }
                 .padding([.bottom, .trailing], 12)
             }
@@ -228,13 +207,11 @@ struct PlaylistDetailView: View {
 
             if let playlist = playlist {
                 HStack {
-                    Text(isStationCollection
-                        ? String(localized: "\(playlist.trackCount) stations")
-                        : String(localized: "\(playlist.trackCount) songs"))
+                    Text(String(localized: "\(playlist.trackCount) songs"))
                         .font(.subheadline)
                         .foregroundColor(.secondary)
 
-                    if playlist.trackCount > 0, !isStationCollection {
+                    if playlist.trackCount > 0 {
                         Text("•")
                             .font(.subheadline)
                             .foregroundColor(.secondary)
@@ -252,7 +229,6 @@ struct PlaylistDetailView: View {
         DetailHeaderControls(
             isPinned: isPinned,
             isPlaybackDisabled: playlist?.trackCount == 0,
-            showsPlaybackControls: !isStationCollection,
             onTogglePin: pinPlaylist,
             onPlay: { playPlaylist() },
             onShuffle: { playPlaylist(shuffle: true) },
@@ -277,7 +253,6 @@ struct PlaylistDetailView: View {
     }
 
     private var playlistEditAction: (() -> Void)? {
-        if isStationCollection { return editStationCollection }
         if playlist?.type == .regular { return editRegularPlaylist }
         if playlist?.type == .smart && playlist?.isUserEditable == true { return editSmartPlaylistRules }
         return nil
@@ -287,13 +262,7 @@ struct PlaylistDetailView: View {
 
     private var playlistContent: some View {
         Group {
-            if isStationCollection, let playlist {
-                StationCollectionContentView(
-                    collection: playlist,
-                    stations: stations,
-                    onEdit: editStationCollection
-                )
-            } else if let playlist, !playlist.tracks.isEmpty {
+            if let playlist, !playlist.tracks.isEmpty {
                 TrackView(
                     tracks: playlist.tracks,
                     playlistID: playlistID,
@@ -379,10 +348,8 @@ struct PlaylistDetailView: View {
         switch playlist.type {
         case .smart:
             return String(localized: "SMART PLAYLIST")
-        case .regular:
+        case .regular, .stations:
             return String(localized: "PLAYLIST")
-        case .stations:
-            return String(localized: "STATION COLLECTION")
         }
     }
 
@@ -407,7 +374,6 @@ struct PlaylistDetailView: View {
     /// Swaps in the selected playlist's cover/cached collage synchronously, so
     /// the reused view never flashes the previous playlist's artwork.
     private func seedArtworkFromCache() {
-        guard !isStationCollection else { return }
         artworkData = playlist?.artworkData
         updateGradientColors()
     }
@@ -491,11 +457,7 @@ struct PlaylistDetailView: View {
     private func loadPlaylistTracksIfNeeded() {
         guard let playlist = playlist else { return }
 
-        if playlist.type == .stations {
-            stations = playlistManager.stations(in: playlist)
-            refreshStationCollage()
-            return
-        }
+        if playlist.type == .stations { return }
 
         if playlist.type == .smart && playlist.tracks.isEmpty {
             // Load smart playlist tracks using the optimized query
@@ -538,49 +500,6 @@ struct PlaylistDetailView: View {
     private func editRegularPlaylist() {
         guard let playlist = playlist else { return }
         playlistManager.showEditRegularPlaylistModal(playlist)
-    }
-
-    private func editStationCollection() {
-        guard let playlist = playlist else { return }
-        playlistManager.showEditStationCollectionModal(playlist)
-    }
-}
-
-// MARK: - Station Collections
-
-private extension PlaylistDetailView {
-    /// The playlist 2x2 collage, over stations: `Playlist.artworkData` collages tracks.
-    func refreshStationCollage() {
-        // Before the early returns below, not after: selecting a custom cover or clearing
-        // artwork must also invalidate a render already in flight.
-        collageToken += 1
-        let token = collageToken
-
-        guard let playlist, playlist.type == .stations else { return }
-
-        if let customCover = playlist.coverArtworkData {
-            artworkData = customCover
-            updateGradientColors()
-            return
-        }
-
-        // Filter before taking four: otherwise four artwork-less stations at the front
-        // produce a placeholder while later ones have images.
-        let sources: [Data?] = Array(stations.compactMap(\.artworkData).prefix(4))
-        guard !sources.isEmpty else {
-            artworkData = nil
-            updateGradientColors()
-            return
-        }
-
-        Task.detached(priority: .utility) {
-            let collage = Playlist.renderCollageArtwork(fromArtwork: sources)
-            await MainActor.run {
-                guard collageToken == token else { return }
-                artworkData = collage
-                updateGradientColors()
-            }
-        }
     }
 }
 

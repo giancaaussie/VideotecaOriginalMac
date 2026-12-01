@@ -279,24 +279,11 @@ extension DatabaseManager {
                     countsByPlaylistId[item.playlistId] = item.trackCount
                 }
 
-                // Station collections count their own membership table
-                let stationCounts = try PlaylistStation
-                    .select(
-                        PlaylistStation.Columns.playlistId,
-                        count(PlaylistStation.Columns.stationId).forKey("track_count")
-                    )
-                    .group(PlaylistStation.Columns.playlistId)
-                    .asRequest(of: PlaylistCount.self)
-                    .fetchAll(db)
-                var stationCountsByPlaylistId: [String: Int] = [:]
-                for item in stationCounts {
-                    stationCountsByPlaylistId[item.playlistId] = item.trackCount
-                }
-
-                // Update playlists with counts
+                // Update playlists with counts. Station-collection rows stay in the table so
+                // existing libraries still open, but they have no local tracks to count.
                 for index in playlists.indices {
                     if playlists[index].type == .stations {
-                        playlists[index].trackCount = stationCountsByPlaylistId[playlists[index].id.uuidString] ?? 0
+                        playlists[index].trackCount = 0
                     } else if playlists[index].type == .regular {
                         // Set track count from database
                         playlists[index].trackCount = countsByPlaylistId[playlists[index].id.uuidString] ?? 0

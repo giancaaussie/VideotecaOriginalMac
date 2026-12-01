@@ -29,8 +29,6 @@ enum CategoryArtworkStyle: String {
     case year
     case decade
     case folder
-    /// Pre-1.7 look. Radio stations bake artwork at creation, so this must not change.
-    case plain
 
     /// Narrow hue range per type, except genres, which take the whole wheel.
     private var hueBand: (start: CGFloat, span: CGFloat) {
@@ -39,7 +37,6 @@ enum CategoryArtworkStyle: String {
         case .year: return (0.45, 0.17)    // teal → blue
         case .decade: return (0.03, 0.11)  // amber → peach
         case .folder: return (0.25, 0.13)  // sage → green
-        case .plain: return (0, 1)
         }
     }
 
@@ -62,21 +59,6 @@ enum CategoryArtworkStyle: String {
 
     func palette(hue hueHash: Int, isDark: Bool) -> CategoryArtworkPalette {
         let band = hueBand
-
-        if self == .plain {
-            // Preserved verbatim: golden-ratio hue spacing across the full wheel.
-            let goldenRatio = Self.goldenRatio
-            let hue = CGFloat(hueHash % 997) / 997.0
-            let secondHue = (hue + goldenRatio).truncatingRemainder(dividingBy: 1.0)
-            let thirdHue = (hue + goldenRatio * 2).truncatingRemainder(dividingBy: 1.0)
-            return CategoryArtworkPalette(
-                start: NSColor(hue: hue, saturation: 0.55, brightness: 0.85, alpha: 1),
-                end: NSColor(hue: secondHue, saturation: 0.5, brightness: 0.8, alpha: 1),
-                accent: NSColor(hue: thirdHue, saturation: 0.5, brightness: 0.9, alpha: 1),
-                accentAlpha: 0.2,
-                label: .white
-            )
-        }
 
         // Golden-ratio stepping, so consecutive buckets land far apart on the band.
         let bucket = hueHash % hueBucketCount
@@ -282,7 +264,7 @@ extension ImageUtils {
         let side = CGFloat(size)
 
         switch style {
-        case .plain, .genre:
+        case .genre:
             // Scattered organic shapes, the look Petrichor has shipped since 1.6.
             for index in 0..<(3 + layoutHash % 3) {
                 let shapeHash = mix(layoutHash, index &* 31)
@@ -397,57 +379,5 @@ extension ImageUtils {
         )
         CTLineDraw(measured.line, ctx)
         ctx.restoreGState()
-    }
-
-    /// Baked in rather than overlaid by the view, so rows and the player bar get it too.
-    static func generateStationArtwork(name: String) -> Data? {
-        let size = 240
-        guard let backgroundData = generateCategoryArtwork(seed: "station-\(name)", style: .plain, isDark: false),
-              let backgroundSource = CGImageSourceCreateWithData(backgroundData as CFData, nil),
-              let background = CGImageSourceCreateImageAtIndex(backgroundSource, 0, nil) else { return nil }
-
-        guard let ctx = CGContext(
-            data: nil,
-            width: size,
-            height: size,
-            bitsPerComponent: 8,
-            bytesPerRow: 0,
-            space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
-        ) else { return nil }
-
-        let full = CGRect(x: 0, y: 0, width: size, height: size)
-        ctx.draw(background, in: full)
-
-        // Near-black rather than gray: the generated gradients sit at high brightness,
-        // so a mid-gray glyph washes out against them.
-        let symbolConfig = NSImage.SymbolConfiguration(pointSize: 128, weight: .semibold)
-            .applying(NSImage.SymbolConfiguration(paletteColors: [NSColor(white: 0.11, alpha: 1)]))
-        guard let symbol = NSImage(systemSymbolName: Icons.antennaRadiowaves, accessibilityDescription: nil)?
-            .withSymbolConfiguration(symbolConfig),
-            let symbolImage = symbol.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
-            // Without the glyph the gradient alone is still usable artwork.
-            return backgroundData
-        }
-
-        let glyphHeight = CGFloat(size) * 0.52
-        let glyphWidth = glyphHeight * CGFloat(symbolImage.width) / CGFloat(symbolImage.height)
-        let glyphRect = CGRect(
-            x: (CGFloat(size) - glyphWidth) / 2,
-            y: (CGFloat(size) - glyphHeight) / 2,
-            width: glyphWidth,
-            height: glyphHeight
-        )
-
-        // No flip: `CGContext.draw` already lands the image upright in a bottom-left
-        // origin context. Getting this wrong renders it upside down.
-        ctx.saveGState()
-        // A light halo, not a dark shadow: it separates a dark glyph from dark gradient.
-        ctx.setShadow(offset: .zero, blur: 12, color: NSColor.white.withAlphaComponent(0.65).cgColor)
-        ctx.draw(symbolImage, in: glyphRect)
-        ctx.restoreGState()
-
-        guard let cgImage = ctx.makeImage() else { return backgroundData }
-        return encodeJPEG(cgImage, quality: 0.85)
     }
 }

@@ -22,7 +22,6 @@ enum Icons {
     static let previousFIll = "backward.end.alt.fill"
     static let forwardFill = "forward.fill"
     static let nextFill = "forward.end.alt.fill"
-    static let stopFill = "stop.fill"
     static let shuffleFill = "shuffle"
     static let repeatFill = "repeat"
     static let repeat1Fill = "repeat.1"
@@ -73,10 +72,6 @@ enum Icons {
     static let opticalDiscFill = "opticaldisc.fill"
     static let calendarBadgeClock = "calendar.badge.clock"
     static let calendarCircleFill = "calendar.circle.fill"
-    static let radioFill = "radio.fill"
-    static let antennaRadiowaves = "antenna.radiowaves.left.and.right"
-    static let stationCollection = "dot.radiowaves.left.and.right"
-    
     // Smart Playlist Icons
     static let starFill = "star.fill"
     static let clockFill = "clock.fill"
@@ -311,8 +306,6 @@ extension Notification.Name {
     static let exportPlaylists = Notification.Name("ExportPlaylists")
     
     static let navigateToPlaylists = Notification.Name("navigateToPlaylists")
-    static let navigateToInternetRadio = Notification.Name("navigateToInternetRadio")
-    
     static let playEntityTracks = Notification.Name("playEntityTracks")
     static let playPlaylistTracks = Notification.Name("playPlaylistTracks")
     static let playVisibleTrackTable = Notification.Name("playVisibleTrackTable")
@@ -363,9 +356,6 @@ extension Icons {
     }
     
     static func defaultPlaylistIcon(for playlist: Playlist) -> String {
-        if playlist.type == .stations {
-            return Icons.stationCollection
-        }
         if playlist.type == .smart {
             if !playlist.isUserEditable {
                 switch playlist.name {

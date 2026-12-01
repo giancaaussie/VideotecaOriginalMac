@@ -33,7 +33,6 @@
 - Everything you'd expect from an offline music player!
 - Supports over 40 audio file formats. See [Supported Formats](#supported-formats) for the complete list.
 - Map your music folders and browse your library in an organized view.
-- Stream Internet Radio and organize saved stations into collections.
 - Synced lyrics of a playing track when available, including ability to download missing lyrics.
 - Create, import or export playlists.
 - Smart playlists with conditional, negative, and regular-expression rules.
@@ -100,7 +99,6 @@ MOD, IT, S3M, and XM that were supported in 1.6.x.
 - ~~Spatial Audio & Gapless playback~~ (✅ [v.1.6.0](https://github.com/kushalpandya/Petrichor/releases/tag/v1.6.0))
 - ~~Crossfading support~~ (✅ [v1.7.0](https://github.com/kushalpandya/Petrichor/releases/tag/v1.7.0))
 - ~~AirPlay 2 casting support~~ (✅ [v1.7.0](https://github.com/kushalpandya/Petrichor/releases/tag/v1.7.0))
-- ~~Internet Streaming Radio~~ (✅ [v1.7.0](https://github.com/kushalpandya/Petrichor/releases/tag/v1.7.0))
 - Natural language search and smart playlists using Apple Intelligence
 - Audio Enhancements via Apple Audio Units
 - Back-up and import of preferences and library data
@@ -143,7 +141,6 @@ Refer to [official website](https://petrichor.page/features)
     - To check for and install app updates.
     - Fetch artist images and bios from online sources (disabled by default)
     - Download track lyrics from the internet (disabled by default)
-    - Stream Internet Radio stations (disabled by default)
     - Last.fm scrobbling (disabled by default)
       - When enabled, app may ask to store your Last.fm session information in macOS Keychain, if you choose to allow it, macOS will ask for your user account password to store the information in Keychain.
       - App **does not** store your Last.fm username or password, you still have to provide it on Last.fm website that opens in browser during configuration, once done, app only receives a session key to scrobble track playbacks with your account.

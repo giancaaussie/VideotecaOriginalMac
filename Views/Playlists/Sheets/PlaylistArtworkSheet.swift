@@ -3,7 +3,6 @@ import SwiftUI
 struct PlaylistArtworkSheet: View {
     let playlist: Playlist
     let defaultArtworkData: Data?
-    let stationArtworkSources: [Data]
     @Binding var isPresented: Bool
     let onSaved: (Data?) -> Void
 
@@ -22,13 +21,11 @@ struct PlaylistArtworkSheet: View {
     init(
         playlist: Playlist,
         defaultArtworkData: Data?,
-        stationArtworkSources: [Data] = [],
         isPresented: Binding<Bool>,
         onSaved: @escaping (Data?) -> Void
     ) {
         self.playlist = playlist
         self.defaultArtworkData = defaultArtworkData
-        self.stationArtworkSources = stationArtworkSources
         _isPresented = isPresented
         self.onSaved = onSaved
         _artworkData = State(initialValue: playlist.coverArtworkData ?? defaultArtworkData)
@@ -107,12 +104,7 @@ struct PlaylistArtworkSheet: View {
 
     private func reshuffle() {
         supersedeAllArtworkOperations()
-        let sources: [Data?]
-        if playlist.type == .stations {
-            sources = Array(stationArtworkSources.shuffled().prefix(4)).map(Optional.some)
-        } else {
-            sources = playlist.collageArtworkSources(shuffled: true)
-        }
+        let sources = playlist.collageArtworkSources(shuffled: true)
         let generation = artworkGeneration
         isProcessingArtwork = true
         artworkTask = Task {
@@ -196,12 +188,7 @@ struct PlaylistArtworkSheet: View {
     private func loadDefaultArtworkIfNeeded() async {
         guard defaultPreviewArtwork == nil else { return }
 
-        let sources: [Data?]
-        if playlist.type == .stations {
-            sources = Array(stationArtworkSources.prefix(4)).map(Optional.some)
-        } else {
-            sources = playlist.collageArtworkSources()
-        }
+        let sources = playlist.collageArtworkSources()
         let collage = await Task.detached(priority: .utility) {
             Playlist.renderCollageArtwork(fromArtwork: sources)
         }.value

@@ -31,7 +31,6 @@ struct HomeSidebarItem: SidebarItem {
     enum HomeItemType: CaseIterable {
         case discover
         case tracks
-        case internetRadio
 
         var stableID: UUID {
             switch self {
@@ -39,8 +38,6 @@ struct HomeSidebarItem: SidebarItem {
                 return makeStableID("00000000-0000-0000-0000-000000000000")
             case .tracks:
                 return makeStableID("00000000-0000-0000-0000-000000000001")
-            case .internetRadio:
-                return makeStableID("00000000-0000-0000-0000-000000000004")
             }
         }
 
@@ -55,7 +52,6 @@ struct HomeSidebarItem: SidebarItem {
             switch self {
             case .discover: return String(localized: "Discover")
             case .tracks: return String(localized: "Tracks")
-            case .internetRadio: return String(localized: "Internet Radio")
             }
         }
 
@@ -63,7 +59,6 @@ struct HomeSidebarItem: SidebarItem {
             switch self {
             case .discover: return Icons.sparkles
             case .tracks: return Icons.musicNote
-            case .internetRadio: return Icons.radioFill
             }
         }
     }
@@ -71,8 +66,7 @@ struct HomeSidebarItem: SidebarItem {
     // Init for fixed items
     init(
         type: HomeItemType,
-        trackCount: Int? = nil,
-        stationCount: Int? = nil
+        trackCount: Int? = nil
     ) {
         self.id = type.stableID
         self.type = type
@@ -89,8 +83,6 @@ struct HomeSidebarItem: SidebarItem {
             self.subtitle = nil
         case .tracks:
             self.subtitle = String(localized: "\(trackCount ?? 0) songs")
-        case .internetRadio:
-            self.subtitle = String(localized: "\(stationCount ?? 0) stations")
         }
     }
 
@@ -109,9 +101,7 @@ struct HomeSidebarItem: SidebarItem {
             self.subtitle = filterType.itemCountLabel(count)
         } else {
             self.title = playlist.map(DefaultPlaylists.displayName) ?? pinnedItem.displayName
-            self.subtitle = playlist?.type == .stations
-                ? String(localized: "\(count) stations")
-                : String(localized: "\(count) songs")
+            self.subtitle = String(localized: "\(count) songs")
         }
 
         self.icon = HomeSidebarItem.deriveIcon(for: pinnedItem, playlist: playlist)
@@ -234,11 +224,7 @@ struct PlaylistSidebarItem: SidebarItem {
         self.icon = Icons.defaultPlaylistIcon(for: playlist)
         self.playlist = playlist
 
-        // Set subtitle and count based on playlist type
-        if playlist.type == .stations {
-            self.subtitle = String(localized: "\(playlist.trackCount) stations")
-            self.count = nil
-        } else if playlist.type == .smart {
+        if playlist.type == .smart {
             let trackCount = playlist.trackCount
             if let limit = playlist.trackLimit {
                 self.subtitle = String(localized: "\(trackCount) / \(limit) songs")
