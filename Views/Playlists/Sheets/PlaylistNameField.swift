@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Shared by the playlist, smart playlist and station editor sheets. Styled to read as
+/// Shared by the playlist and smart playlist editor sheets. Styled to read as
 /// inline title editing rather than a labelled form field.
 struct PlaylistNameField: View {
     @Binding var name: String

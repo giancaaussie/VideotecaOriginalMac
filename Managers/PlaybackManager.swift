@@ -41,21 +41,6 @@ class PlaybackManager: NSObject, ObservableObject {
     @Published var restoredUITrack: Track?
     private var restoredQueueIndex: Int?
 
-    // MARK: - Internet Radio
-
-    /// Mutually exclusive with `currentTrack`: starting either clears the other.
-    @Published var currentStation: RadioStation?
-
-    enum RadioConnectionPhase {
-        case stopped
-        case connecting
-        case playing
-        case reconnecting
-    }
-
-    @Published var radioConnectionPhase: RadioConnectionPhase = .stopped
-    var currentStationEntryId: AudioEntryId?
-    var stationEntryIds: Set<AudioEntryId> = []
     var errorReportedEntryIds: Set<AudioEntryId> = []
 
     /// Bumped whenever the player's source changes. Async restoration work carries the
@@ -77,21 +62,7 @@ class PlaybackManager: NSObject, ObservableObject {
         storedSourceGeneration += 1
         return storedSourceGeneration
     }
-    /// Station headers plus the live `StreamTitle`.
-    @Published var streamMetadata: [String: String] = [:]
-    /// Initial connection or recovery after a dropped network transfer.
-    @Published var isBuffering = false
-    /// Cached, not read on demand: the player bar's equality checks run every render.
-    @Published var streamFormat: StreamFormat?
 
-    static let stationPlayThreshold: TimeInterval = 180
-    /// The engine reports no error for a host that connects but never sends audio, so without this CONNECTING animates forever.
-    static let streamConnectTimeout: TimeInterval = 20
-
-    var stationListenSeconds: TimeInterval = 0
-    var stationPlayCredited = false
-    var streamConnectWatchdog: DispatchWorkItem?
-    var radioObservers: Set<AnyCancellable> = []
     var playbackWindowsVisible = true
 
     var actualCurrentTime: Double {
@@ -172,7 +143,6 @@ class PlaybackManager: NSObject, ObservableObject {
         
         restoreAudioEffectsSettings()
         observeRepeatModeForLookahead()
-        observeStationEdits()
     }
 
     deinit {
@@ -276,11 +246,6 @@ class PlaybackManager: NSObject, ObservableObject {
             return
         }
 
-        if currentStation != nil {
-            toggleStationPlayback()
-            return
-        }
-
         if isPlaying {
             // Pausing while a restored track is still loading cancels the latched play.
             pendingPlayOnRestore = false
@@ -326,7 +291,6 @@ class PlaybackManager: NSObject, ObservableObject {
         // not reinstall its track over a queue the user has just emptied.
         beginSourceGeneration()
         audioPlayer.stop()
-        clearStation()
         currentTrack = nil
         currentFullTrack = nil
         currentEntryId = nil
@@ -339,9 +303,6 @@ class PlaybackManager: NSObject, ObservableObject {
     }
     
     func seekTo(time: Double) {
-        // A live stream has no position to seek to (its duration is infinite).
-        guard currentStation == nil else { return }
-
         // Clamp seek position to the engine's actual duration to prevent seek
         // errors when the DB-stored duration differs from the actual track
         // duration, this happens in edge-cases for MP3, although it is fixed
@@ -590,7 +551,6 @@ class PlaybackManager: NSObject, ObservableObject {
         let interval: DispatchTimeInterval = fineProgressSampling ? .milliseconds(500) : .seconds(1)
         timer.schedule(deadline: .now(), repeating: interval, leeway: .milliseconds(50))
 
-        let tickSeconds: TimeInterval = fineProgressSampling ? 0.5 : 1
         timer.setEventHandler { [weak self] in
             // Gate on the engine's live state, not the cached isPlaying flag, which
             // can be briefly stale and freeze the bar at 0.
@@ -598,12 +558,7 @@ class PlaybackManager: NSObject, ObservableObject {
             let sampled = self.audioPlayer.currentPlaybackProgress
             if self.playbackWindowsVisible { self.currentTime = sampled }
 
-            // A stream has no stored duration to reload against, so the freeze watchdog can't apply.
-            if self.currentStation != nil {
-                self.accumulateStationListen(tickSeconds)
-            } else {
-                self.watchProgressForFreeze(sampled)
-            }
+            self.watchProgressForFreeze(sampled)
             // No Now Playing work here - the engine anchors elapsed and rate itself.
         }
         
@@ -780,30 +735,6 @@ private extension PlaybackManager {
 extension PlaybackManager: AudioPlayerDelegate {
     func audioPlayerDidStartPlaying(player: PlaybackEngine, with entryId: AudioEntryId) {
         DispatchQueue.main.async {
-            if self.currentStation == nil, self.stationEntryIds.contains(entryId) {
-                Logger.info("Ignored a start from a superseded stream: \(entryId.id)")
-                return
-            }
-            // Correlated against the engine's own session, not app state: a start from a
-            // superseded stream is rejected however late it arrives.
-            if let station = self.currentStation {
-                // A stream entry is never in the mirror, so falling through would reach the
-                // unnamed-entry branch below and mark a stopped or replaced source playing.
-                guard entryId == self.currentStationEntryId else {
-                    Logger.info("Ignored a start from a superseded stream: \(entryId.id)")
-                    return
-                }
-
-                self.cancelConnectWatchdog()
-                self.radioConnectionPhase = .playing
-                self.isPlaying = true
-                self.isBuffering = false
-                self.currentTime = self.audioPlayer.currentPlaybackProgress
-                self.refreshStreamFormat()
-                Logger.info("Radio stream connected: \(station.name)")
-                return
-            }
-
             if let injected = self.injectedNext, injected.entryId == entryId {
                 // A repeat lookahead started; fold it into the mirror, then treat it
                 // like any other engine-driven advance.
@@ -833,37 +764,10 @@ extension PlaybackManager: AudioPlayerDelegate {
         previous: AudioPlayerState
     ) {
         DispatchQueue.main.async {
-            if let entryId, self.stationEntryIds.contains(entryId) {
-                if newState == .stopped {
-                    // A finish/error callback may already be queued behind this state
-                    // transition. Clean up only after those callbacks have had a turn.
-                    DispatchQueue.main.async {
-                        self.stationEntryIds.remove(entryId)
-                        self.errorReportedEntryIds.remove(entryId)
-                    }
-                }
-                guard entryId == self.currentStationEntryId else {
-                    Logger.info("Ignored a state change from a superseded stream: \(entryId.id)")
-                    return
-                }
+            if let entryId, entryId != self.currentEntryId {
+                Logger.info("Ignored a state change from a superseded entry: \(entryId.id)")
+                return
             }
-            if let entryId {
-                if self.currentStation != nil {
-                    guard entryId == self.currentStationEntryId else {
-                        Logger.info("Ignored a state change from a superseded stream: \(entryId.id)")
-                        return
-                    }
-                } else if entryId != self.currentEntryId {
-                    Logger.info("Ignored a state change from a superseded entry: \(entryId.id)")
-                    return
-                }
-            }
-
-            // `@Published` republishes even on an unchanged assignment, hence the guard.
-            let buffering = newState == .buffering
-            if self.isBuffering != buffering { self.isBuffering = buffering }
-
-            self.updateRadioConnectionPhase(for: newState)
 
             switch newState {
             case .playing:
@@ -878,9 +782,6 @@ extension PlaybackManager: AudioPlayerDelegate {
                 self.isPlaying = false
             case .buffering:
                 self.stopProgressUpdateTimer()
-                // Connecting or recovering: the station remains committed to, so
-                // the transport stays stop-shaped.
-                self.isPlaying = true
             case .ready:
                 self.stopProgressUpdateTimer()
             }
@@ -927,8 +828,6 @@ extension PlaybackManager: AudioPlayerDelegate {
         duration: Double
     ) {
         DispatchQueue.main.async {
-            if self.handleStationFinish(entryId: entryId, stopReason: stopReason) { return }
-
             defer { self.errorReportedEntryIds.remove(entryId) }
 
             // Credit the track that actually finished, resolved by entry id: on a
@@ -983,6 +882,29 @@ extension PlaybackManager: AudioPlayerDelegate {
         }
     }
     
+    func audioPlayerUnexpectedError(
+        player: PlaybackEngine,
+        entryId: AudioEntryId?,
+        error: AudioPlayerError
+    ) {
+        DispatchQueue.main.async {
+            if let entryId {
+                self.errorReportedEntryIds.insert(entryId)
+                // Terminal finishes are delivered synchronously after errors and
+                // already have a main-queue handler waiting. Avoid retaining IDs
+                // for load failures that have no matching finish callback.
+                DispatchQueue.main.async {
+                    self.errorReportedEntryIds.remove(entryId)
+                }
+            }
+            Logger.error("Audio player error: \(error.localizedDescription)")
+            NotificationManager.shared.addMessage(
+                .error,
+                String(localized: "Playback error: \(error.localizedDescription)")
+            )
+        }
+    }
+
     func audioPlayerDidSkipQueueEntry(player: PlaybackEngine, entryId: AudioEntryId) {
         DispatchQueue.main.async {
             // The engine drops an entry it cannot decode and primes the one after it,
@@ -999,5 +921,51 @@ extension PlaybackManager: AudioPlayerDelegate {
     /// natural successor or an injected repeat lookahead.
     private var engineHasSuccessor: Bool {
         injectedNext != nil || audioPlayer.hasQueuedSuccessor
+    }
+}
+
+extension PlaybackManager {
+    func releasePlaybackForIdleIfHidden() {
+        if !playbackWindowsVisible {
+            audioPlayer.releaseForIdle()
+        }
+    }
+
+    func playbackWindowVisibilityDidChange(isVisible: Bool) {
+        playbackWindowsVisible = isVisible
+        if isVisible {
+            audioPlayer.resumeFromIdle()
+            if audioPlayer.state == .playing {
+                currentTime = audioPlayer.currentPlaybackProgress
+            }
+        } else if audioPlayer.state == .paused {
+            audioPlayer.releaseForIdle()
+        }
+    }
+
+    var hasPlayableContent: Bool {
+        currentTrack != nil
+    }
+
+    var canShowCompactPlaybackQueue: Bool {
+        audioPlayer.state != .stopped
+    }
+
+    var isTransportDisabled: Bool {
+        currentTrack == nil
+    }
+
+    var playPauseActionTitle: String {
+        isPlaying ? String(localized: "Pause") : String(localized: "Play")
+    }
+
+    var nowPlayingSource: NowPlayingSource? {
+        guard let track = currentTrack else { return nil }
+        return NowPlayingSource(
+            id: track.id,
+            title: track.title,
+            subtitle: track.displayArtist,
+            artworkData: track.artworkData
+        )
     }
 }

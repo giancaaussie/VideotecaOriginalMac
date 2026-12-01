@@ -37,9 +37,9 @@ struct ArtworkColorSnapshot: Codable {
     }
 }
 
-/// A track or a station, so the now-playing surfaces don't each branch on which.
+/// The track currently loaded in the player, so now-playing surfaces share one source.
 struct NowPlayingSource {
-    /// Identity for the artwork colour caches; a track's UUID or a station's derived one.
+    /// Identity for the artwork colour caches. A track's UUID.
     let id: UUID
     let title: String
     let subtitle: String

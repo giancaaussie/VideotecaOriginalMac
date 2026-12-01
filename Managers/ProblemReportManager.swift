@@ -96,8 +96,9 @@ final class ProblemReportManager {
             return nil
         }
         guard let url = URL(string: string), url.scheme?.lowercased() == "https" else {
-            // Enforced here rather than left to ATS, which the radio feature turns off
-            // process-wide: a mistyped http endpoint would carry the key and report in clear.
+            // Enforced here rather than left to ATS, which allows arbitrary loads so a
+            // user-supplied artwork URL can be http: a mistyped endpoint would carry the
+            // key and report in clear.
             Logger.error("REPORT_ENDPOINT_URL must be an https URL; reporting is disabled")
             return nil
         }

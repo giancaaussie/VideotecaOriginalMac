@@ -353,11 +353,6 @@ enum ImageUtils {
         }.value
     }
 
-    /// One place, so a pasted image and a downloaded favicon end up the same size.
-    static func compressStationArtwork(from imageData: Data) -> Data? {
-        compressImage(from: imageData, maxDimension: 480)
-    }
-
     // MARK: - Intel x86_64 fallback
     // Software HEVC encode (VCPHEVC) on Intel deadlocks under concurrent scans (issue #265).
     // Resize-and-JPEG bypasses the encoder entirely. Remove this block when Intel support is dropped.

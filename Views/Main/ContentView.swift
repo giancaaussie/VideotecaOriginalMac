@@ -79,7 +79,6 @@ struct ContentView: View {
     @State private var librarySelectedSidebarItem: LibrarySidebarItem?
     
     @ObservedObject private var notificationManager = NotificationManager.shared
-    @ObservedObject private var radioManager = InternetRadioManager.shared
 
     init() {
         let raw = UserDefaults.standard.string(forKey: mainWindowPanelStateKey)
@@ -101,7 +100,7 @@ struct ContentView: View {
                 return .ignored
             }
             
-            if playbackManager.currentTrack != nil || playbackManager.currentStation != nil {
+            if playbackManager.currentTrack != nil {
                 DispatchQueue.main.async {
                     playbackManager.togglePlayPause()
                 }
@@ -209,19 +208,6 @@ struct ContentView: View {
                 playlistManager.createPlaylistFromModal()
             }
         }
-        .sheet(isPresented: $playlistManager.showingCreateStationCollectionModal) {
-            NamePromptSheet(
-                title: "New Collection",
-                prompt: "Collection Name",
-                detail: playlistManager.stationsToAddToNewCollection.isEmpty
-                    ? nil
-                    : Text("Will add: \(playlistManager.stationsToAddToNewCollection.count) stations"),
-                isPresented: $playlistManager.showingCreateStationCollectionModal,
-                name: $playlistManager.newStationCollectionName
-            ) {
-                playlistManager.createStationCollectionFromModal()
-            }
-        }
         .sheet(isPresented: $playlistManager.showingSmartPlaylistEditor) {
             SmartPlaylistEditorSheet(
                 isPresented: $playlistManager.showingSmartPlaylistEditor,
@@ -235,19 +221,6 @@ struct ContentView: View {
                 editingPlaylist: playlistManager.regularPlaylistToEdit
             )
             .environmentObject(libraryManager)
-            .environmentObject(playlistManager)
-        }
-        .sheet(isPresented: $radioManager.showingStationEditor) {
-            // Presented here, not from the Internet Radio section, so the File menu can open it from any tab.
-            StationEditorSheet(station: radioManager.stationToEdit) {
-                radioManager.showingStationEditor = false
-            }
-        }
-        .sheet(isPresented: $playlistManager.showingStationCollectionEditor) {
-            StationCollectionEditorSheet(
-                isPresented: $playlistManager.showingStationCollectionEditor,
-                editingCollection: playlistManager.stationCollectionToEdit
-            )
             .environmentObject(playlistManager)
         }
         .sheet(isPresented: $showingExportPlaylistSheet) {
@@ -298,15 +271,7 @@ struct ContentView: View {
         if libraryManager.isInitialLibraryScanBlocking {
             NoMusicEmptyStateView(context: .localLibrary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if !libraryManager.isLocalLibraryReady
-                    && radioManager.stations.isEmpty
-                    && !radioManager.hasStoredStations
-                    && !radioManager.hasLoadedStations {
-            ActivityAnimation(size: .large)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if !libraryManager.isLocalLibraryReady
-                    && radioManager.stations.isEmpty
-                    && !radioManager.hasStoredStations {
+        } else if !libraryManager.isLocalLibraryReady {
             NoMusicEmptyStateView(context: .onboarding)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
@@ -425,7 +390,7 @@ struct ContentView: View {
     }
 
     @ViewBuilder private var playerControls: some View {
-        if libraryManager.isLocalLibraryReady || !radioManager.stations.isEmpty {
+        if libraryManager.isLocalLibraryReady {
             PlayerView(
                 rightSidebarContent: $rightSidebarContent
             )
@@ -685,19 +650,12 @@ extension View {
                     }
                 }
             }
-            .onReceive(NotificationCenter.default.publisher(for: .navigateToInternetRadio)) { _ in
-                selectedTab.wrappedValue = .home
-                selectedHomeSidebarItem.wrappedValue = HomeSidebarItem(
-                    type: .internetRadio,
-                    stationCount: InternetRadioManager.shared.stations.count
-                )
-            }
     }
 }
 
 // MARK: - Name Prompt Sheet
 
-/// The name-only creation dialog, shared by "New Playlist..." and "New Collection...".
+/// The name-only creation dialog used by "New Playlist...".
 struct NamePromptSheet: View {
     let title: LocalizedStringKey
     let prompt: LocalizedStringKey

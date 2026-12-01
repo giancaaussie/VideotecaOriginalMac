@@ -6,9 +6,7 @@ struct PlaylistsView: View {
     @Binding var selectedPlaylist: Playlist?
 
     var body: some View {
-        let availablePlaylists = playlistManager.playlists.filter {
-            libraryManager.hasLocalMusic || $0.type == .stations
-        }
+        let availablePlaylists = playlistManager.playlists.filter { $0.type != .stations }
 
         VStack(spacing: 0) {
             if let playlist = selectedPlaylist {

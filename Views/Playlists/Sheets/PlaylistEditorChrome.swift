@@ -70,7 +70,7 @@ struct PlaylistEditorFooter: View {
     }
 }
 
-/// The search field shared by the playlist and station-collection editors.
+/// The search field shared by the playlist editors.
 struct EditorSearchField: View {
     @Binding var text: String
     let placeholder: LocalizedStringKey
