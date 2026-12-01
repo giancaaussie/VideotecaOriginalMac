@@ -46,8 +46,8 @@ extension DatabaseManager {
             switch identifier {
             case "v8_background_convert_artwork_to_heic":
                 await convertArtworkToHEIC(progress: progress)
-            case Self.knownArtistsMigrationIdentifier:
-                await loadKnownArtistsAndRebuild(progress: progress)
+            case Self.knownArtistsMigrationIdentifier, Self.ampersandReparseIdentifier:
+                await loadKnownArtistsAndRebuild(progress: progress, identifier: identifier)
             case Self.albumArtistBackfillIdentifier:
                 await backfillAlbumArtists(progress: progress)
             default:
@@ -291,12 +291,13 @@ extension DatabaseManager {
     // MARK: - v9: Load Known Artists & Rebuild Artist Associations
 
     private static let knownArtistsMigrationIdentifier = "v9_background_rebuild_artist_associations"
+    private static let ampersandReparseIdentifier = "v14_background_reparse_artist_ampersands"
 
     private struct KnownArtistsProgress: Codable {
         let offset: Int
     }
 
-    private func loadKnownArtistsAndRebuild(progress: String?) async {
+    private func loadKnownArtistsAndRebuild(progress: String?, identifier: String) async {
         NotificationManager.shared.startActivity(String(localized: "Updating Artists..."))
 
         var resumeOffset = 0
@@ -308,9 +309,9 @@ extension DatabaseManager {
         }
 
         do {
-            try await rebuildArtistAssociations(resumeOffset: resumeOffset)
+            try await rebuildArtistAssociations(resumeOffset: resumeOffset, progressIdentifier: identifier)
 
-            completeBackgroundMigration(Self.knownArtistsMigrationIdentifier)
+            completeBackgroundMigration(identifier)
             NotificationManager.shared.stopActivity()
             NotificationManager.shared.addMessage(.info, String(localized: "Artists information updated successfully"))
             Logger.info("Known artists migration completed")
@@ -322,7 +323,7 @@ extension DatabaseManager {
     }
 
     /// Rebuild all TrackArtist/AlbumArtist associations using updated parser
-    private func rebuildArtistAssociations(resumeOffset: Int) async throws {
+    private func rebuildArtistAssociations(resumeOffset: Int, progressIdentifier: String) async throws {
         let totalTracks = try await dbQueue.read { db in
             try FullTrack.filter(FullTrack.Columns.isDuplicate == false).fetchCount(db)
         }
@@ -379,7 +380,7 @@ extension DatabaseManager {
 
                 offset += tracks.count
                 NotificationManager.shared.updateActivityProgress(current: offset, total: totalTracks)
-                self.saveProgress(offset: offset)
+                self.saveProgress(offset: offset, identifier: progressIdentifier)
             }
 
             // Update stats
@@ -400,10 +401,10 @@ extension DatabaseManager {
 
     // MARK: - v9 Helpers
 
-    private func saveProgress(offset: Int) {
+    private func saveProgress(offset: Int, identifier: String) {
         if let data = try? JSONEncoder().encode(KnownArtistsProgress(offset: offset)),
            let json = String(data: data, encoding: .utf8) {
-            updateMigrationProgress(Self.knownArtistsMigrationIdentifier, progress: json)
+            updateMigrationProgress(identifier, progress: json)
         }
     }
 

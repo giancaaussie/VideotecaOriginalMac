@@ -292,8 +292,19 @@ enum DatabaseMigrator {
             Logger.info("v13_add_discover_radio_and_category_pins migration completed")
         }
 
+        // Re-parse collaborations after fixing " X & " tokenization so leftover
+        // names like "& Alicks" become "Alicks" and "Kembe X & Isaiah Rashad"
+        // stays two artists instead of "Kembe" + "& Isaiah Rashad".
+        migrator.registerMigration("v14_reparse_artist_ampersands") { db in
+            try db.execute(
+                sql: "INSERT INTO background_migrations (identifier, resumable) VALUES (?, ?)",
+                arguments: ["v14_background_reparse_artist_ampersands", true]
+            )
+            Logger.info("v14_reparse_artist_ampersands: flagged for background artist rebuild")
+        }
+
         // MARK: - Future Migrations
-        // Add new migrations here as: migrator.registerMigration("v14_description") { db in ... }
+        // Add new migrations here as: migrator.registerMigration("v15_description") { db in ... }
 
         return migrator
     }

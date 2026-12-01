@@ -76,15 +76,13 @@ extension DatabaseManager {
                 }
 
                 return try ArtistInfo.fetchAll(db, sql: sql, arguments: [role]).map { info in
-                    // When fetch enabled: show fetched image or placeholder; when disabled: show album art
-                    let artworkData = isImageFetchEnabled
-                        ? (info.imageSource != nil ? info.artworkData : nil)
-                        : info.artworkData
-
+                    // Always show stored artwork (online, bundled, or album-art fallback)
+                    // so every artist has a photo while better images load in the background.
+                    _ = isImageFetchEnabled
                     return ArtistEntity(
                         name: info.name,
                         trackCount: info.trackCount,
-                        artworkData: artworkData
+                        artworkData: info.artworkData
                     )
                 }
             }

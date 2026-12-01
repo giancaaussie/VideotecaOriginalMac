@@ -901,12 +901,11 @@ extension DatabaseManager {
         StatementArguments(values)
     }
 
-    /// Mirrors getArtistEntities(): when online artist images are enabled, only surface
-    /// `artwork_data` if `image_source` proves it was fetched rather than carried over
-    /// from album art.
+    /// Always surface stored artwork so artist tiles can show a photo immediately,
+    /// whether it came from an online fetch or the local album-art fallback.
     static func artistArtwork(row: Row, isImageFetchEnabled: Bool) -> Data? {
+        _ = isImageFetchEnabled
         let artworkData: Data? = row["artwork_data"]
-        let imageSource: String? = row["image_source"]
-        return isImageFetchEnabled ? (imageSource != nil ? artworkData : nil) : artworkData
+        return artworkData
     }
 }

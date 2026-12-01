@@ -399,6 +399,13 @@ enum ArtistParser {
             var searchStart = segment.startIndex
             while searchStart < segment.endIndex,
                   let range = segment.range(of: separator, options: .caseInsensitive, range: searchStart..<segment.endIndex) {
+                // "Kembe X & Isaiah Rashad" / "A L E X & Alicks": the earlier
+                // " X " would steal the spaces around X and leave "& Artist"
+                // as the next atom. Keep the ampersand as the real separator.
+                if isXSeparatorBoundToAmpersand(separator, in: segment, range: range) {
+                    searchStart = range.upperBound
+                    continue
+                }
                 matches.append(SeparatorMatch(range: range, separator: String(segment[range])))
                 searchStart = range.upperBound
             }
@@ -457,6 +464,27 @@ enum ArtistParser {
         return joined.isEmpty ? unified : joined
     }
 
+    /// Strips whitespace and leftover leading/trailing `&` so the ampersand
+    /// stays a delimiter and never becomes part of an artist name.
+    /// Names such as "Mumford & Sons" are unchanged because the `&` is in the middle.
+    private static func sanitizedArtistName(_ name: String) -> String {
+        let ends = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "&＆"))
+        return name.trimmingCharacters(in: ends)
+    }
+
+    /// True when an `" x "` / `" X "` match is immediately followed by `&`,
+    /// so the X belongs to the name and `&` is the collaboration separator.
+    private static func isXSeparatorBoundToAmpersand(
+        _ separator: String,
+        in segment: String,
+        range: Range<String.Index>
+    ) -> Bool {
+        let token = separator.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard token == "x" else { return false }
+        let rest = segment[range.upperBound...].drop(while: { $0.isWhitespace })
+        return rest.first == "&" || rest.first == "＆"
+    }
+
     /// Checks if the string contains any separator from the given list
     private static func containsAnySeparator(_ string: String, in separators: [String]) -> Bool {
         let lowercased = string.lowercased()
@@ -491,7 +519,7 @@ enum ArtistParser {
     /// Deduplicates and cleans artist names, preferring longer formatting.
     private static func deduplicateArtists(_ artists: [String], unknownPlaceholder: String) -> [String] {
         let cleanedArtists = artists
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .map { sanitizedArtistName($0) }
             .filter { !$0.isEmpty && $0 != unknownPlaceholder }
 
         var normalizedToOriginal: [String: String] = [:]
