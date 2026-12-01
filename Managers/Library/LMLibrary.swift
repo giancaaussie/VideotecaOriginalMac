@@ -204,7 +204,7 @@ extension LibraryManager {
     func prewarmEntityArtwork(limit: Int = 120) {
         let isDark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         let albums: [any Entity] = Array(cachedAlbumEntities.prefix(limit))
-        let artists: [any Entity] = Array(cachedArtistEntities.filter { $0.artworkData != nil }.prefix(limit))
+        let artists: [any Entity] = Array(cachedArtistEntities.filter(\.hasArtwork).prefix(limit))
         EntityArtworkCache.shared.prewarm(albums + artists, isDark: isDark)
     }
 

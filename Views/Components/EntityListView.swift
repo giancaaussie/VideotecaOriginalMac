@@ -454,7 +454,7 @@ private struct EntityListItem: View {
         self.onSelect = onSelect
         // Frame 1 already shows the cover (memory or disk cache): no gray placeholder flash.
         let isDark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        _renderedImage = State(initialValue: EntityArtworkCache.shared.getCachedImage(for: entity, isDark: isDark))
+        _renderedImage = State(initialValue: EntityArtworkCache.shared.cachedOrDiskImage(for: entity, isDark: isDark))
     }
 
     var body: some View {

@@ -123,6 +123,9 @@ struct DiscoverView: View {
     @MainActor
     private static func bootstrap(_ libraryManager: LibraryManager) -> Bootstrap {
         if let bootCache { return bootCache }
+        // Waits for the launch preload of the 15 HD genre tiles (a few ms once cached), so
+        // Destacados and Géneros paint real covers on frame 1.
+        GenreArtworkStore.shared.preload()
         let db = libraryManager.databaseManager
         let boot = Bootstrap(
             genres: homeGenreItems(libraryManager),

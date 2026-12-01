@@ -190,7 +190,7 @@ extension PlaybackManager {
         let positions = [currentPosition, playlistManager.peekNextTrack()?.index].compactMap { $0 }
         for position in Set(positions) {
             guard mirror.indices.contains(position),
-                  mirror[position].track.artworkData == nil,
+                  !mirror[position].track.hasArtwork,
                   let trackID = mirror[position].track.trackId else { continue }
             candidates.append((mirror[position].entryId, trackID))
         }

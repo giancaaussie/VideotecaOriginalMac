@@ -57,27 +57,41 @@ enum ArtistArtworkStore {
         }
     }
 
+    /// Exports only photos not yet on disk, one blob at a time. It used to read every
+    /// artist photo (~160 MB) into one array on each launch just to find the few missing
+    /// files, leaving that much dirty, swapped malloc memory behind on an 8 GB Mac.
     @discardableResult
     static func exportAll(from dbQueue: DatabaseQueue) throws -> Int {
-        let rows: [(name: String, data: Data)] = try dbQueue.read { db in
+        guard let directory else { return 0 }
+        let rows: [(id: Int64, name: String)] = try dbQueue.read { db in
             try Row.fetchAll(
                 db,
-                sql: "SELECT name, artwork_data FROM artists WHERE artwork_data IS NOT NULL AND length(artwork_data) > 0"
+                sql: "SELECT id, name FROM artists WHERE artwork_data IS NOT NULL AND length(artwork_data) > 0"
             ).compactMap { row in
-                guard let name: String = row["name"], let data: Data = row["artwork_data"] else { return nil }
-                return (name, data)
+                guard let id: Int64 = row["id"], let name: String = row["name"] else { return nil }
+                return (id, name)
             }
         }
-        guard let directory else { return 0 }
         var count = 0
         for row in rows {
             let normalized = ArtistParser.normalizeArtistName(row.name)
             guard !normalized.isEmpty else { continue }
-            let url = fileURL(in: directory, normalizedName: normalized, data: row.data)
-            if !FileManager.default.fileExists(atPath: url.path) {
-                try row.data.write(to: url, options: .atomic)
+            let base = fileBase(for: normalized)
+            let alreadyOnDisk = ["heic", "jpg", "jpeg", "png"].contains {
+                FileManager.default.fileExists(atPath: directory.appendingPathComponent("\(base).\($0)").path)
             }
-            count += 1
+            if alreadyOnDisk {
+                count += 1
+                continue
+            }
+            try autoreleasepool {
+                guard let data = try dbQueue.read({ db in
+                    try Data.fetchOne(db, sql: "SELECT artwork_data FROM artists WHERE id = ?", arguments: [row.id])
+                }), !data.isEmpty else { return }
+                let url = fileURL(in: directory, normalizedName: normalized, data: data)
+                try data.write(to: url, options: .atomic)
+                count += 1
+            }
         }
         return count
     }

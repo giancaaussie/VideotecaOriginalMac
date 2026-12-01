@@ -45,7 +45,9 @@ struct VideotecaApp: App {
         .windowStyle(.hiddenTitleBar)
         .windowToolbarStyle(.unified)
         .defaultSize(width: 1200, height: 800)
-        .windowResizability(.contentSize)
+        // `.contentMinSize`, not `.contentSize`: only the minimum follows the content, so the
+        // hosting view doesn't re-derive the window's max size on every SwiftUI update.
+        .windowResizability(.contentMinSize)
         .handlesExternalEvents(matching: ["main"])
         
         equalizerWindow

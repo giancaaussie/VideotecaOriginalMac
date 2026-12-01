@@ -9,9 +9,13 @@ enum URLSchemeHandler {
         switch url.host {
         case "lastfm-callback":
             AppCoordinator.shared?.scrobbleManager.handleAuthCallback(url)
-        case "downloader", "giancapalooza":
-            // videoteca://downloader and videoteca://giancapalooza open that section.
+        case "downloader", "giancapalooza", "discover", "genres":
+            // videoteca://downloader, giancapalooza, discover and genres open that section.
             NotificationCenter.default.post(name: .videotecaOpenSection, object: url.host)
+        case "descubrir":
+            NotificationCenter.default.post(name: .videotecaOpenSection, object: "discover")
+        case "generos", "géneros":
+            NotificationCenter.default.post(name: .videotecaOpenSection, object: "genres")
         default:
             Logger.warning("URLSchemeHandler: Unknown callback - \(url.host ?? "nil")")
         }
@@ -19,6 +23,6 @@ enum URLSchemeHandler {
 }
 
 extension Notification.Name {
-    /// Posted with "downloader" or "giancapalooza" to select that sidebar section.
+    /// Posted with "downloader", "giancapalooza", "discover" or "genres" to select that sidebar section.
     static let videotecaOpenSection = Notification.Name("VideotecaOpenSection")
 }

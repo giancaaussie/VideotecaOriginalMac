@@ -49,8 +49,9 @@ extension DatabaseManager {
                 let duplicateClause = hideDuplicates ? "AND tracks.is_duplicate = 0" : ""
                 let sql = """
                     SELECT
+                        artists.id,
                         artists.name,
-                        artists.artwork_data,
+                        length(artists.artwork_data) AS artworkBytes,
                         artists.image_source,
                         COUNT(DISTINCT track_artists.track_id) as trackCount
                     FROM artists
@@ -62,14 +63,16 @@ extension DatabaseManager {
                 """
 
                 struct ArtistInfo: FetchableRecord {
+                    let id: Int64
                     let name: String
-                    let artworkData: Data?
+                    let artworkBytes: Int
                     let imageSource: String?
                     let trackCount: Int
 
                     init(row: Row) throws {
+                        id = row["id"]
                         name = row["name"]
-                        artworkData = row["artwork_data"]
+                        artworkBytes = row["artworkBytes"] ?? 0
                         imageSource = row["image_source"]
                         trackCount = row["trackCount"] ?? 0
                     }
@@ -79,11 +82,19 @@ extension DatabaseManager {
                     // Always show stored artwork (online, bundled, album-art fallback,
                     // or the persistent ArtistArtwork folder) so every artist has a photo.
                     _ = isImageFetchEnabled
-                    let artwork = info.artworkData ?? ArtistArtworkStore.load(artistName: info.name)
+                    // The photo itself stays in the database until a thumbnail needs it.
+                    if info.artworkBytes > 0 {
+                        return ArtistEntity(
+                            name: info.name,
+                            trackCount: info.trackCount,
+                            lazyArtistId: info.id,
+                            artworkBytes: info.artworkBytes
+                        )
+                    }
                     return ArtistEntity(
                         name: info.name,
                         trackCount: info.trackCount,
-                        artworkData: artwork
+                        artworkData: ArtistArtworkStore.load(artistName: info.name)
                     )
                 }
             }
@@ -109,7 +120,7 @@ extension DatabaseManager {
                         albums.id,
                         albums.title,
                         COUNT(tracks.id) as trackCount,
-                        albums.artwork_data,
+                        length(albums.artwork_data) AS artworkBytes,
                         albums.release_year,
                         COALESCE(SUM(tracks.duration), 0) as totalDuration,
                         COALESCE(
@@ -135,7 +146,7 @@ extension DatabaseManager {
                     let id: Int64?
                     let title: String
                     let totalTracks: Int
-                    let artworkData: Data?
+                    let artworkBytes: Int
                     let releaseYear: Int?
                     let totalDuration: Double
                     let artistName: String?
@@ -145,7 +156,7 @@ extension DatabaseManager {
                         id = row["id"]
                         title = row["title"]
                         totalTracks = row["trackCount"] ?? 0
-                        artworkData = row["artwork_data"]
+                        artworkBytes = row["artworkBytes"] ?? 0
                         releaseYear = row["release_year"]
                         totalDuration = row["totalDuration"] ?? 0
                         artistName = row["artistName"]
@@ -159,12 +170,12 @@ extension DatabaseManager {
                     AlbumEntity(
                         name: info.title,
                         trackCount: info.totalTracks,
-                        artworkData: info.artworkData,
                         albumId: info.id,
                         year: info.releaseYear.map { String($0) } ?? "",
                         duration: info.totalDuration,
                         artistName: info.artistName,
-                        dateAdded: info.createdAt
+                        dateAdded: info.createdAt,
+                        lazyArtworkBytes: info.artworkBytes
                     )
                 }
             }

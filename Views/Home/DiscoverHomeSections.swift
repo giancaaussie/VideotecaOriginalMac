@@ -72,8 +72,10 @@ struct DiscoverHeroBanner: View {
         .padding(.bottom, 16)
     }
 
-    private func banner(at date: Date) -> some View {
-        ZStack(alignment: .bottomLeading) {
+    /// Gradient, blurred nebula glows and stars, flattened into one Metal layer by
+    /// `.drawingGroup()` so scrolling Descubrir never re-blurs them per frame.
+    private var heroBackdrop: some View {
+        ZStack {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .fill(
                     LinearGradient(
@@ -102,8 +104,15 @@ struct DiscoverHeroBanner: View {
                 .offset(x: -40, y: 50)
 
             StarfieldView()
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .allowsHitTesting(false)
+        }
+        .drawingGroup()
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .allowsHitTesting(false)
+    }
+
+    private func banner(at date: Date) -> some View {
+        ZStack(alignment: .bottomLeading) {
+            heroBackdrop
 
             VStack(alignment: .leading, spacing: 10) {
                 Text(greeting(at: date))
@@ -189,7 +198,7 @@ struct DiscoverGenreRow: View {
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 12) {
+            LazyHStack(spacing: 12) {
                 ForEach(genres) { genre in
                     DiscoverGenreCard(item: genre, onSelect: { onSelect(genre) })
                 }
@@ -218,11 +227,6 @@ private struct DiscoverGenreCard: View {
                         )
                     )
 
-                Circle()
-                    .fill(Color.white.opacity(0.10))
-                    .frame(width: 90, height: 90)
-                    .offset(x: 96, y: -28)
-
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.name)
                         .font(.system(size: 14, weight: .semibold))
@@ -236,6 +240,12 @@ private struct DiscoverGenreCard: View {
                 .padding(14)
             }
             .frame(width: 168, height: 100)
+            .overlay(alignment: .topTrailing) {
+                GenreSymbolBadge(genre: item.name)
+                    .padding(.top, 12)
+                    .padding(.trailing, 12)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .strokeBorder(Color.white.opacity(isHovered ? 0.28 : 0.10), lineWidth: 1)
@@ -248,6 +258,32 @@ private struct DiscoverGenreCard: View {
         .animation(.easeInOut(duration: 0.15), value: isHovered)
         .accessibilityLabel("\(item.name), \(ChileanCountFormat.temas(item.count))")
         .accessibilityHint("Abre este género")
+    }
+}
+
+/// Translucent glass circle with the genre's white SF Symbol centred inside, echoing the
+/// emoji of the matching YouTube Music playlist (🎸 → guitars, 🎧 → headphones, …).
+private struct GenreSymbolBadge: View {
+    let genre: String
+
+    private static let diameter: CGFloat = 52
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(Color.white.opacity(0.16))
+            Circle()
+                .strokeBorder(Color.white.opacity(0.30), lineWidth: 1)
+            // Pure vector glyph, solid white, no blur or shadow: razor-sharp at 2x.
+            Image(systemName: GenreStyle.symbol(for: genre) ?? "music.note")
+                .symbolRenderingMode(.monochrome)
+                .font(.system(size: 21, weight: .semibold))
+                .imageScale(.medium)
+                .foregroundStyle(Color.white)
+                .frame(width: Self.diameter * 0.62, height: Self.diameter * 0.62)
+        }
+        .frame(width: Self.diameter, height: Self.diameter)
+        .accessibilityHidden(true)
     }
 }
 
@@ -308,7 +344,7 @@ struct DiscoverTrackRow: View {
                     .padding(.vertical, 18)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(alignment: .top, spacing: 14) {
+                    LazyHStack(alignment: .top, spacing: 14) {
                         ForEach(tracks) { track in
                             DiscoverTrackCard(track: track) {
                                 onPlay(track)
@@ -330,6 +366,14 @@ private struct DiscoverTrackCard: View {
 
     @State private var isHovered = false
     @State private var loadedArtwork: NSImage?
+
+    init(track: Track, onPlay: @escaping () -> Void) {
+        self.track = track
+        self.onPlay = onPlay
+        // Frame 1 already has the cover (memory, else one small disk tile): no gray flash,
+        // and `body` itself never touches the disk.
+        _loadedArtwork = State(initialValue: TrackArtworkCache.shared.cachedOrDiskImage(for: track, pixelSize: Self.tilePixelSize))
+    }
 
     var body: some View {
         Button(action: onPlay) {
@@ -385,7 +429,7 @@ private struct DiscoverTrackCard: View {
                 .resizable()
                 .interpolation(.high)
                 .scaledToFill()
-        } else if track.albumArtworkData != nil {
+        } else if track.hasArtwork {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(Color.gray.opacity(0.16))
                 .task(id: TrackArtworkCache.shared.artworkIdentity(for: track)) {

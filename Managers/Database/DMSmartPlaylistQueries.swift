@@ -62,7 +62,7 @@ extension DatabaseManager {
     func countMatchesForCriteria(_ criteria: SmartPlaylistCriteria) async -> Int {
         do {
             return try await dbQueue.read { db in
-                let artists = self.criteriaNeedsArtists(criteria) ? try Artist.fetchAll(db) : []
+                let artists = self.criteriaNeedsArtists(criteria) ? try Artist.requestWithoutArtwork().fetchAll(db) : []
                 let genres = self.criteriaNeedsGenres(criteria) ? try Genre.fetchAll(db) : []
                 return try self.smartPlaylistFilteredQuery(criteria, artists: artists, genres: genres).fetchCount(db)
             }
@@ -75,7 +75,7 @@ extension DatabaseManager {
     /// Build and run a smart playlist's full track query (filter, sort, limit, artwork) within
     /// an already-open read, loading the normalized tables only when a rule needs them.
     private func fetchSmartPlaylistTracks(for criteria: SmartPlaylistCriteria, db: Database) throws -> [Track] {
-        let artists = criteriaNeedsArtists(criteria) ? try Artist.fetchAll(db) : []
+        let artists = criteriaNeedsArtists(criteria) ? try Artist.requestWithoutArtwork().fetchAll(db) : []
         let genres = criteriaNeedsGenres(criteria) ? try Genre.fetchAll(db) : []
 
         var query = smartPlaylistFilteredQuery(criteria, artists: artists, genres: genres)

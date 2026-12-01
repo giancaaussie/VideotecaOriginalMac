@@ -197,3 +197,21 @@ extension Data {
         String(data: self, encoding: .utf8)
     }
 }
+
+// MARK: - Lightweight fetch
+
+extension Artist {
+    /// Every column except `artwork_data`: matching smart-playlist rules by artist needs
+    /// names and ids, not ~160 MB of photos (`artworkData` simply decodes as nil).
+    static func requestWithoutArtwork() -> QueryInterfaceRequest<Artist> {
+        Artist.select(
+            Columns.id, Columns.name, Columns.normalizedName, Columns.sortName,
+            Columns.bio, Columns.bioSource, Columns.bioUpdatedAt,
+            Columns.imageUrl, Columns.imageSource, Columns.imageUpdatedAt,
+            Columns.discogsId, Columns.musicbrainzId, Columns.spotifyId, Columns.appleMusicId,
+            Columns.country, Columns.formedYear, Columns.disbandedYear,
+            Columns.genres, Columns.websites, Columns.members,
+            Columns.totalTracks, Columns.totalAlbums, Columns.createdAt, Columns.updatedAt
+        )
+    }
+}

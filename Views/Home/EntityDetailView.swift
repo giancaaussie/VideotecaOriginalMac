@@ -295,7 +295,8 @@ struct EntityDetailView: View {
                 .foregroundColor(.secondary)
                 .fontWeight(.medium)
 
-            Text(entity.name)
+            // "🎸 Rock" for genres, like the playlist title (display only).
+            Text((entity as? CategoryEntity)?.decoratedDisplayName ?? entity.name)
                 .font(.title2)
                 .fontWeight(.bold)
                 .lineLimit(2)

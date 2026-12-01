@@ -13,7 +13,8 @@ struct HomeSidebarView: View {
     @State private var hoveredItemID: UUID?
     @State private var draggedItemID: UUID?
     @State private var dropTargetItemID: UUID?
-    @ObservedObject private var downloader = DownloaderStore.shared
+    /// Only the badge count: the full store refreshes far more often than the sidebar needs.
+    @ObservedObject private var downloaderBadge = DownloaderBadge.shared
 
     private var fixedItemCount: Int {
         allItems.filter {
@@ -123,11 +124,11 @@ struct HomeSidebarView: View {
         .onChange(of: libraryManager.favoriteTrackCount) {
             updateAllItems()
         }
-        .onChange(of: downloader.pendingCount) {
+        .onChange(of: downloaderBadge.pendingCount) {
             updateAllItems()
         }
         .onAppear {
-            downloader.prepare()
+            DownloaderStore.shared.prepare()
         }
         .onReceive(NotificationCenter.default.publisher(for: .trackFavoriteStatusChanged)) { _ in
             updateAllItems()
@@ -172,13 +173,11 @@ struct HomeSidebarView: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
-
-            Spacer(minLength: 0)
         }
-        .padding(.leading, 78)
-        .padding(.trailing, 12)
+        // Centred across the full sidebar width, with symmetric insets.
+        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity, alignment: .center)
         .frame(height: 52)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func sectionLabel(_ title: String) -> some View {
@@ -275,7 +274,7 @@ struct HomeSidebarView: View {
             items.append(HomeSidebarItem(type: .favorites, trackCount: libraryManager.favoriteTrackCount))
         }
         items.append(contentsOf: pinnedSidebarItems)
-        let pending = downloader.pendingCount
+        let pending = downloaderBadge.pendingCount
         items.append(HomeSidebarItem(type: .downloader, trackCount: pending > 0 ? pending : nil))
 
         allItems = items

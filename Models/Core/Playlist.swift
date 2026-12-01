@@ -400,14 +400,14 @@ struct Playlist: Identifiable, FetchableRecord, PersistableRecord {
     /// function of the playlist's *contents*, not its current sort/manual order.
     private func collageTracks() -> [Track] {
         let candidates = tracks
-            .filter { $0.artworkData != nil }
+            .filter(\.hasArtwork)
             .sorted { ($0.trackId ?? .max) < ($1.trackId ?? .max) }
         return Self.selectCollageTracks(from: candidates)
     }
 
     func collageArtworkSources(shuffled: Bool = false) -> [Data?] {
         let candidates = shuffled
-            ? tracks.filter { $0.artworkData != nil }.shuffled()
+            ? tracks.filter(\.hasArtwork).shuffled()
             : collageTracks()
         let selected = shuffled ? Self.selectCollageTracks(from: candidates) : candidates
         return selected.map(\.artworkData)

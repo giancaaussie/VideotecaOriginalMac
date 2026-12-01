@@ -47,13 +47,37 @@ struct Track: Identifiable, Equatable, Hashable, FetchableRecord, PersistableRec
     // Album reference (for artwork lookup)
     var albumId: Int64?
     
-    // Transient properties for track artwork (populated separately)
-    var albumArtworkData: Data?
+    // Transient properties for track artwork (populated separately).
+    // Album covers are not held per track any more: `lazyArtworkAlbumId` points at the
+    // album row and `LazyArtworkStore` reads the blob on demand (off the main thread in
+    // every artwork cache), so 3,600 tracks no longer keep ~200 MB of covers resident.
+    private var storedArtworkData: Data?
+    private var lazyArtworkAlbumId: Int64?
     private(set) var artworkFingerprint: String?
 
+    var albumArtworkData: Data? {
+        get {
+            if let storedArtworkData { return storedArtworkData }
+            guard let lazyArtworkAlbumId else { return nil }
+            return LazyArtworkStore.shared.albumArtwork(albumId: lazyArtworkAlbumId)
+        }
+        set { setArtworkData(newValue) }
+    }
+
+    /// True when the track has a cover, without loading it. Use this in view bodies.
+    var hasArtwork: Bool { artworkFingerprint != nil }
+
     mutating func setArtworkData(_ data: Data?, fingerprint: String? = nil) {
-        albumArtworkData = data
-        artworkFingerprint = fingerprint ?? data?.artworkFingerprint
+        storedArtworkData = data
+        lazyArtworkAlbumId = nil
+        artworkFingerprint = data == nil ? nil : (fingerprint ?? data?.artworkFingerprint)
+    }
+
+    /// Points the track at its album's cover without loading the blob.
+    mutating func setLazyAlbumArtwork(albumId: Int64, fingerprint: String) {
+        storedArtworkData = nil
+        lazyArtworkAlbumId = albumId
+        artworkFingerprint = fingerprint
     }
 
     var filename: String {

@@ -759,14 +759,18 @@ final class TrackArtworkCache: @unchecked Sendable {
         return "\(fingerprint)-\(pixelSize)" as NSString
     }
 
+    /// Memory only: safe inside a SwiftUI `body` (no disk I/O, no decoding, no hashing).
     func getCachedImage(for track: Track, pixelSize: Int = listPixelSize) -> NSImage? {
         guard let key = cacheKey(for: track, pixelSize: pixelSize) else { return nil }
+        return cache.object(forKey: key)
+    }
+
+    /// For a view's `init` only, never its `body`: memory, else a single small-tile disk
+    /// read (misses are memoized), so a carousel's first frame already has its covers.
+    func cachedOrDiskImage(for track: Track, pixelSize: Int) -> NSImage? {
+        guard let key = cacheKey(for: track, pixelSize: pixelSize) else { return nil }
         if let hit = cache.object(forKey: key) { return hit }
-        // Big Descubrir tiles (not the 3,000-row tables) also live on disk, so a cold
-        // launch paints Recién agregados / Joyas para redescubrir with real covers at once.
-        guard pixelSize != Self.listPixelSize, let image = Self.diskImage(for: key, pixelSize: pixelSize) else { return nil }
-        cache.setObject(image, forKey: key, cost: pixelSize * pixelSize * 4)
-        return image
+        return diskImage(for: key, pixelSize: pixelSize)
     }
 
     private static let diskQueue = DispatchQueue(label: "cl.gianca.videoteca.track-tiles", qos: .utility)
@@ -778,55 +782,76 @@ final class TrackArtworkCache: @unchecked Sendable {
         return dir
     }()
 
+    /// Keys already known to have no tile on disk, so a miss is checked once, not per render.
+    private let diskMisses = NSCache<NSString, NSNumber>()
+
     private static func diskURL(for key: NSString) -> URL? {
         let safe = (key as String).map { $0.isLetter || $0.isNumber || $0 == "-" ? $0 : "_" }
         return diskDirectory?.appendingPathComponent(String(safe.prefix(120)) + ".jpg")
     }
 
-    private static func diskImage(for key: NSString, pixelSize: Int) -> NSImage? {
-        guard let url = diskURL(for: key),
+    /// Background queues only.
+    private func diskImage(for key: NSString, pixelSize: Int) -> NSImage? {
+        if diskMisses.object(forKey: key) != nil { return nil }
+        guard let url = Self.diskURL(for: key),
               let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let cgImage = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
-        else { return nil }
+        else {
+            diskMisses.setObject(1, forKey: key)
+            return nil
+        }
         let point = CGFloat(pixelSize) / 2
-        return NSImage(cgImage: cgImage, size: NSSize(width: point, height: point))
+        let image = NSImage(cgImage: cgImage, size: NSSize(width: point, height: point))
+        cache.setObject(image, forKey: key, cost: pixelSize * pixelSize * 4)
+        return image
     }
 
-    private static func storeOnDisk(_ cgImage: CGImage, for key: NSString) {
-        guard let url = diskURL(for: key) else { return }
-        diskQueue.async {
+    /// 2x JPEG tiles at 0.9: Retina-sharp at their point size, a few KB each, and decoded
+    /// straight from disk on warm launches (no full-size cover decode at all).
+    private func storeOnDisk(_ cgImage: CGImage, for key: NSString) {
+        guard let url = Self.diskURL(for: key) else { return }
+        diskMisses.removeObject(forKey: key)
+        Self.diskQueue.async {
             guard !FileManager.default.fileExists(atPath: url.path),
                   let dest = CGImageDestinationCreateWithURL(url as CFURL, "public.jpeg" as CFString, 1, nil) else { return }
-            CGImageDestinationAddImage(dest, cgImage, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
+            CGImageDestinationAddImage(dest, cgImage, [kCGImageDestinationLossyCompressionQuality: 0.9] as CFDictionary)
             CGImageDestinationFinalize(dest)
         }
     }
 
+    /// Disk tile, else the cover blob (read lazily from the database) downsampled once.
+    /// Runs entirely on `loadQueue`, never on the main thread.
     func loadImage(for track: Track, pixelSize: Int = listPixelSize) async -> NSImage? {
-        guard let key = cacheKey(for: track, pixelSize: pixelSize),
-              let data = track.albumArtworkData else { return nil }
-        if let cached = getCachedImage(for: track, pixelSize: pixelSize) {
+        guard let key = cacheKey(for: track, pixelSize: pixelSize) else { return nil }
+        if let cached = cache.object(forKey: key) {
             return cached
         }
         return await loadQueue.renderArtwork { [self] in
-            render(data: data, key: key, pixelSize: pixelSize)
+            resolve(track: track, key: key, pixelSize: pixelSize)
         }
     }
 
-    /// Decodes every distinct cover in `tracks` into the cache, off the main thread and at
-    /// low priority, so rows show artwork immediately with no placeholder pop-in.
-    /// A newer call (e.g. after a rescan) replaces an unfinished one.
+    @discardableResult
+    private func resolve(track: Track, key: NSString, pixelSize: Int) -> NSImage? {
+        if let cached = cache.object(forKey: key) { return cached }
+        if let fromDisk = diskImage(for: key, pixelSize: pixelSize) { return fromDisk }
+        guard let data = track.albumArtworkData else { return nil }
+        return render(data: data, key: key, pixelSize: pixelSize)
+    }
+
+    /// Loads every distinct cover in `tracks` into memory, off the main thread and at low
+    /// priority: from the disk tile when there is one, else decoded once and persisted, so
+    /// warm launches never re-decode a full-size cover. A newer call replaces an unfinished one.
     func prewarm(_ tracks: [Track], pixelSize: Int = listPixelSize) {
         var seen = Set<String>()
-        var jobs: [(NSString, Data)] = []
+        var jobs: [(NSString, Track)] = []
         jobs.reserveCapacity(min(tracks.count, 4_000))
         for track in tracks {
             guard let fingerprint = track.artworkFingerprint,
-                  let data = track.albumArtworkData,
                   seen.insert(fingerprint).inserted else { continue }
             let key = "\(fingerprint)-\(pixelSize)" as NSString
             if cache.object(forKey: key) == nil {
-                jobs.append((key, data))
+                jobs.append((key, track))
             }
         }
         guard !jobs.isEmpty else { return }
@@ -841,12 +866,12 @@ final class TrackArtworkCache: @unchecked Sendable {
                 let lanes = 2
                 func enqueue() {
                     guard next < jobs.count else { return }
-                    let (key, data) = jobs[next]
+                    let (key, track) = jobs[next]
                     next += 1
                     group.addTask(priority: .utility) {
                         guard !Task.isCancelled else { return }
-                        if self.cache.object(forKey: key) == nil {
-                            _ = self.render(data: data, key: key, pixelSize: pixelSize)
+                        autoreleasepool {
+                            _ = self.resolve(track: track, key: key, pixelSize: pixelSize)
                         }
                     }
                 }
@@ -874,7 +899,7 @@ final class TrackArtworkCache: @unchecked Sendable {
         let point = CGFloat(pixelSize) / 2
         let image = NSImage(cgImage: cgImage, size: NSSize(width: point, height: point))
         cache.setObject(image, forKey: key, cost: pixelSize * pixelSize * 4)
-        if pixelSize != Self.listPixelSize { Self.storeOnDisk(cgImage, for: key) }
+        storeOnDisk(cgImage, for: key)
         return image
     }
 }

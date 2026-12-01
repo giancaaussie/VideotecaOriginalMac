@@ -35,8 +35,8 @@ struct DownloaderConfirmacion: Identifiable, Hashable, Sendable {
     let fileURL: URL?
 }
 
-struct DownloaderSnapshot: Sendable {
-    enum Fase: String, Sendable { case idle, listo, detenido, descanso, recuperando, bajando, revisando }
+struct DownloaderSnapshot: Sendable, Equatable {
+    enum Fase: String, Sendable, Equatable { case idle, listo, detenido, descanso, recuperando, bajando, revisando }
 
     var vivo = false
     var fase: Fase = .idle
@@ -67,6 +67,20 @@ struct DownloaderSnapshot: Sendable {
     }
 }
 
+// MARK: - Sidebar badge
+
+/// Just the sidebar's Downloader count, split out of `DownloaderStore` so the Home sidebar
+/// re-renders only when that number changes, not on every Downloader refresh.
+@MainActor
+final class DownloaderBadge: ObservableObject {
+    static let shared = DownloaderBadge()
+    @Published private(set) var pendingCount = 0
+
+    func update(_ count: Int) {
+        if pendingCount != count { pendingCount = count }
+    }
+}
+
 // MARK: - Store
 
 /// Native Downloader state: reads NeoMusica's log and JSON files straight off disk
@@ -82,7 +96,8 @@ final class DownloaderStore: ObservableObject {
     /// Recoveries + Mac-delete confirmations + YTM-retirement confirmations.
     @Published private(set) var pendingCount = 0
 
-    /// Whether the Downloader is on screen: refresh every 2 s then, every 15 s otherwise.
+    /// Whether the Downloader is on screen. Visible: every 2 s while a run is live, 6 s
+    /// otherwise. Hidden: one cheap check a minute, only to keep the sidebar badge current.
     var isActive = false {
         didSet {
             guard isActive != oldValue else { return }
@@ -113,7 +128,7 @@ final class DownloaderStore: ObservableObject {
             while !Task.isCancelled {
                 let active = self?.isActive ?? false
                 let running = self?.snapshot.vivo ?? false
-                let seconds: UInt64 = (active || running) ? 2 : 15
+                let seconds: UInt64 = active ? (running ? 2 : 6) : 60
                 try? await Task.sleep(nanoseconds: seconds * 1_000_000_000)
                 guard !Task.isCancelled, let self else { return }
                 self.refresh()
@@ -127,6 +142,7 @@ final class DownloaderStore: ObservableObject {
             return
         }
         refreshing = true
+        let force = !hasLoaded
         Task.detached(priority: .utility) {
             // Songs deleted in the Finder since the last check (throttled to once a minute).
             if DownloaderEngine.detectarBorradasFinder() > 0 {
@@ -134,12 +150,17 @@ final class DownloaderStore: ObservableObject {
                     NotificationCenter.default.post(name: .videotecaFinderDeletionsDetected, object: nil)
                 }
             }
-            let snap = DownloaderEngine.snapshot()
+            // Nothing on disk changed and no run is live: skip re-reading the 800 KB log.
+            let snap: DownloaderSnapshot? = DownloaderEngine.snapshotIfChanged(force: force)
             await MainActor.run {
                 let store = DownloaderStore.shared
-                store.snapshot = snap
-                store.hasLoaded = true
-                if store.pendingCount != snap.pendingCount { store.pendingCount = snap.pendingCount }
+                if let snap {
+                    // Equatable: @Published only fires when the data actually changed.
+                    if store.snapshot != snap { store.snapshot = snap }
+                    if store.pendingCount != snap.pendingCount { store.pendingCount = snap.pendingCount }
+                    DownloaderBadge.shared.update(snap.pendingCount)
+                }
+                if !store.hasLoaded { store.hasLoaded = true }
                 store.refreshing = false
                 if store.refreshAgain {
                     store.refreshAgain = false
@@ -253,6 +274,34 @@ enum DownloaderEngine {
     static let audioExts: Set<String> = ["m4a", "mp3", "flac", "aac", "wav", "ogg", "alac", "aiff"]
 
     // MARK: Snapshot
+
+    private static let signatureLock = NSLock()
+    private nonisolated(unsafe) static var lastSignature = ""
+
+    /// Size + mtime of every file the snapshot reads, plus whether a run is live.
+    private static func inputsSignature(vivo: Bool) -> String {
+        let fm = FileManager.default
+        let parts = [log, pend, pendMusica, borradasURL, retiradasURL, libraryURL].map { url -> String in
+            guard let attrs = try? fm.attributesOfItem(atPath: url.path) else { return "-" }
+            let size = (attrs[.size] as? NSNumber)?.int64Value ?? 0
+            let mtime = (attrs[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+            return "\(size):\(Int(mtime * 1000))"
+        }
+        return parts.joined(separator: "|") + (vivo ? "|vivo" : "|quieto")
+    }
+
+    /// nil when nothing changed since the last snapshot and no run is live (a live run
+    /// always rebuilds, so the elapsed time keeps ticking).
+    static func snapshotIfChanged(force: Bool) -> DownloaderSnapshot? {
+        let vivo = !jobsVivos().isEmpty
+        let signature = inputsSignature(vivo: vivo)
+        signatureLock.lock()
+        let unchanged = signature == lastSignature
+        lastSignature = signature
+        signatureLock.unlock()
+        if unchanged && !vivo && !force { return nil }
+        return snapshot()
+    }
 
     static func snapshot() -> DownloaderSnapshot {
         var s = DownloaderSnapshot()
@@ -554,7 +603,47 @@ enum DownloaderEngine {
 
     struct Job { let pid: Int32; let kind: String; let etime: Int }
 
-    static func jobsVivos() -> [Job] {
+    private static let jobsLock = NSLock()
+    private nonisolated(unsafe) static var cachedJobs: [Job] = []
+    private nonisolated(unsafe) static var cachedJobsAt = Date.distantPast
+
+    /// Live download/recovery runs, cheaply: the lock file's PID with `kill(pid, 0)`, and
+    /// last known PIDs re-checked the same way. The full `ps -ax` scan runs at most once
+    /// every 30 s (not every 2 s), or on demand before starting a run.
+    static func jobsVivos(exact: Bool = false) -> [Job] {
+        jobsLock.lock()
+        defer { jobsLock.unlock() }
+
+        var jobs: [Job] = []
+        if let lockJob = lockJob() { jobs.append(lockJob) }
+
+        let stale = Date().timeIntervalSince(cachedJobsAt) > 30
+        if exact || stale {
+            cachedJobs = scanJobs()
+            cachedJobsAt = Date()
+        } else {
+            let elapsed = Int(Date().timeIntervalSince(cachedJobsAt))
+            cachedJobs = cachedJobs
+                .filter { kill($0.pid, 0) == 0 }
+                .map { Job(pid: $0.pid, kind: $0.kind, etime: $0.etime + elapsed) }
+            cachedJobsAt = Date()
+        }
+        for job in cachedJobs where !jobs.contains(where: { $0.pid == job.pid }) {
+            jobs.append(job)
+        }
+        return jobs
+    }
+
+    /// `descargar_faltantes.lock` holds the running script's PID; its mtime is the start.
+    private static func lockJob() -> Job? {
+        guard let raw = try? String(contentsOf: lock, encoding: .utf8),
+              let pid = Int32(raw.trimmingCharacters(in: .whitespacesAndNewlines)),
+              pid > 0, kill(pid, 0) == 0 else { return nil }
+        let started = (try? FileManager.default.attributesOfItem(atPath: lock.path)[.modificationDate] as? Date) ?? Date()
+        return Job(pid: pid, kind: "descargas", etime: max(0, Int(Date().timeIntervalSince(started))))
+    }
+
+    private static func scanJobs() -> [Job] {
         guard let out = runCapture("/bin/ps", ["-ax", "-o", "pid=,state=,etime=,args="]) else { return [] }
         var hits: [Job] = []
         for raw in out.split(separator: "\n") {
@@ -585,7 +674,7 @@ enum DownloaderEngine {
     /// Starts a long script in the background, logging to the same file the Downloader reads.
     /// Returns an error message, or nil when it started.
     static func arrancar(script: URL, args: [String], etiqueta: String) -> String? {
-        if !jobsVivos().isEmpty { return "Ya hay una revisión en curso." }
+        if !jobsVivos(exact: true).isEmpty { return "Ya hay una revisión en curso." }
         if FileManager.default.fileExists(atPath: lock.path) && !lockPidVivo() {
             try? FileManager.default.removeItem(at: lock)
         }

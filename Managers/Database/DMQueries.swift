@@ -838,23 +838,26 @@ extension DatabaseManager {
         let albumIds = tracks.compactMap { $0.albumId }.removingDuplicates()
         guard !albumIds.isEmpty else { return }
 
-        var artworkMap: [Int64: (data: Data, fingerprint: String)] = [:]
+        // Only the blob size, never the blob: `length()` reads the record header, so this
+        // stays cheap for 2,000+ covers. Tracks borrow the cover lazily by album id.
+        var fingerprints: [Int64: String] = [:]
         for chunk in albumIds.chunked(into: 500) {
-            let request = Album
-                .select(Album.Columns.id, Album.Columns.artworkData)
-                .filter(chunk.contains(Album.Columns.id))
-            for row in try Row.fetchAll(db, request) {
-                if let id: Int64 = row["id"],
-                   let artwork: Data = row["artwork_data"] {
-                    artworkMap[id] = (artwork, artwork.artworkFingerprint)
+            let placeholders = Array(repeating: "?", count: chunk.count).joined(separator: ",")
+            let sql = """
+                SELECT id, length(artwork_data) AS bytes FROM albums
+                WHERE id IN (\(placeholders)) AND artwork_data IS NOT NULL
+                """
+            for row in try Row.fetchAll(db, sql: sql, arguments: StatementArguments(chunk)) {
+                if let id: Int64 = row["id"], let bytes: Int = row["bytes"], bytes > 0 {
+                    fingerprints[id] = LazyArtworkStore.albumFingerprint(albumId: id, bytes: bytes)
                 }
             }
         }
-        
-        for i in 0..<tracks.count where tracks[i].albumArtworkData == nil {
+
+        for i in 0..<tracks.count where !tracks[i].hasArtwork {
             if let albumId = tracks[i].albumId,
-               let artwork = artworkMap[albumId] {
-                tracks[i].setArtworkData(artwork.data, fingerprint: artwork.fingerprint)
+               let fingerprint = fingerprints[albumId] {
+                tracks[i].setLazyAlbumArtwork(albumId: albumId, fingerprint: fingerprint)
             }
         }
     }

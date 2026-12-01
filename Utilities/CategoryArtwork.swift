@@ -238,19 +238,27 @@ extension ImageUtils {
         isCancelled: () -> Bool = { false }
     ) -> Data? {
         guard !isCancelled() else { return nil }
+        // Layout stays in the original 240-unit space (same look as before), but the bitmap
+        // is 640 px and the context is scaled, so shapes and the year/decade label are drawn
+        // as vectors at full Retina resolution: razor-sharp on 160 pt tiles (320 px) and on
+        // the 120 pt detail header, never a 240 px image upscaled.
         let size = 240
+        let pixelSize = 640
         let hash = seed.deterministicHash
         let colorSpace = CGColorSpaceCreateDeviceRGB()
 
         guard let ctx = CGContext(
             data: nil,
-            width: size,
-            height: size,
+            width: pixelSize,
+            height: pixelSize,
             bitsPerComponent: 8,
             bytesPerRow: 0,
             space: colorSpace,
             bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
         ) else { return nil }
+        ctx.scaleBy(x: CGFloat(pixelSize) / CGFloat(size), y: CGFloat(pixelSize) / CGFloat(size))
+        ctx.interpolationQuality = .high
+        ctx.setShouldAntialias(true)
 
         let hColor = mix(hash, 1)
         let hLayout = mix(hash, 2)
@@ -285,7 +293,7 @@ extension ImageUtils {
 
         guard !isCancelled() else { return nil }
         guard let cgImage = ctx.makeImage() else { return nil }
-        return encodeJPEG(cgImage, quality: 0.85)
+        return encodeJPEG(cgImage, quality: 0.92)
     }
 
     /// Background figure under the label; each style draws a different one.

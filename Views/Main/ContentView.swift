@@ -343,6 +343,10 @@ struct ContentView: View {
             HomeSidebarView(selectedItem: $selectedHomeSidebarItem)
                 .opacity(selectedTab == .home ? 1 : 0)
                 .allowsHitTesting(selectedTab == .home)
+                .onReceive(NotificationCenter.default.publisher(for: .videotecaOpenSection)) { _ in
+                    // Deep links (videoteca://discover, genres, downloader…) always land on Home.
+                    if selectedTab != .home { selectedTab = .home }
+                }
 
             if selectedTab == .library {
                 if libraryManager.hasLocalMusic {

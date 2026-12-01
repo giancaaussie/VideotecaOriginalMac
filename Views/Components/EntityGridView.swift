@@ -77,14 +77,28 @@ final class EntityArtworkCache: @unchecked Sendable {
         "\(entity.artworkIdentity)-rendered-\(isDark ? "d" : "l")" as NSString
     }
 
+    /// Memory only: safe inside a SwiftUI `body` (no disk I/O, no decoding).
     func getCachedImage(for entity: any Entity, isDark: Bool) -> NSImage? {
+        cache.object(forKey: cacheKey(for: entity, isDark: isDark))
+    }
+
+    /// For a view's `init` only, never its `body`: memory, else one read of the 2x tile
+    /// rendered on an earlier launch (misses are memoized), so Descubrir, Géneros, Álbumes
+    /// and Artistas paint real covers on their very first frame.
+    func cachedOrDiskImage(for entity: any Entity, isDark: Bool) -> NSImage? {
         let key = cacheKey(for: entity, isDark: isDark)
         if let hit = cache.object(forKey: key) { return hit }
-        // Tiles rendered on an earlier launch: read back from disk so Descubrir,
-        // Álbumes and Artistas paint real covers on their very first frame.
-        guard let image = Self.diskImage(for: key) else { return nil }
-        cache.setObject(image, forKey: key, cost: Self.bytesPerImage)
-        return image
+        if let fromDisk = diskImage(for: key) { return fromDisk }
+        // HD genre covers are already in memory as small tiles: render the 2x tile right
+        // away (15 at most, once) so a genre never shows a gray square, even on first run.
+        if let category = entity as? CategoryEntity, category.filterType == .genres,
+           let data = GenreArtworkStore.shared.tileData(for: category.name),
+           let image = createRenderedImage(from: data) {
+            cache.setObject(image, forKey: key, cost: Self.bytesPerImage)
+            storeOnDisk(image, for: key)
+            return image
+        }
+        return nil
     }
 
     // MARK: Disk tier
@@ -98,38 +112,51 @@ final class EntityArtworkCache: @unchecked Sendable {
         return dir
     }()
 
+    /// Keys known to have no tile on disk: checked (and hashed) once, not on every render.
+    private let diskMisses = NSCache<NSString, NSNumber>()
+
     private static func diskURL(for key: NSString) -> URL? {
         let digest = SHA256.hash(data: Data((key as String).utf8)).map { String(format: "%02x", $0) }.joined()
         return diskDirectory?.appendingPathComponent(String(digest.prefix(40)) + ".png")
     }
 
-    private static func diskImage(for key: NSString) -> NSImage? {
-        guard let url = diskURL(for: key),
+    private func diskImage(for key: NSString) -> NSImage? {
+        if diskMisses.object(forKey: key) != nil { return nil }
+        guard let url = Self.diskURL(for: key),
               let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let cgImage = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
-        else { return nil }
+        else {
+            diskMisses.setObject(1, forKey: key)
+            return nil
+        }
         let side = ViewDefaults.gridArtworkSize
-        return NSImage(cgImage: cgImage, size: NSSize(width: side, height: side))
+        let image = NSImage(cgImage: cgImage, size: NSSize(width: side, height: side))
+        cache.setObject(image, forKey: key, cost: Self.bytesPerImage)
+        return image
     }
 
-    private static func storeOnDisk(_ image: NSImage, for key: NSString) {
-        guard let url = diskURL(for: key),
+    /// PNG on purpose: the rounded corners are baked in and need alpha.
+    private func storeOnDisk(_ image: NSImage, for key: NSString) {
+        guard let url = Self.diskURL(for: key),
               let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
-        diskQueue.async {
+        diskMisses.removeObject(forKey: key)
+        Self.diskQueue.async {
             guard let dest = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) else { return }
             CGImageDestinationAddImage(dest, cgImage, nil)
             CGImageDestinationFinalize(dest)
         }
     }
 
+    /// Disk tile, else the artwork (read lazily from the database, or the HD genre tile)
+    /// rendered once. Disk and decode work run on `loadQueue`, never on the main thread.
     func loadImage(for entity: any Entity, isDark: Bool) async -> NSImage? {
         let key = cacheKey(for: entity, isDark: isDark)
 
         if let cached = cache.object(forKey: key) {
             return cached
         }
-        if let fromDisk = Self.diskImage(for: key) {
-            cache.setObject(fromDisk, forKey: key, cost: Self.bytesPerImage)
+
+        if let fromDisk = await loadQueue.renderArtwork({ [self] in diskImage(for: key) }) {
             return fromDisk
         }
 
@@ -137,6 +164,8 @@ final class EntityArtworkCache: @unchecked Sendable {
         // dead work here queues ahead of the tiles that are actually on screen.
         guard !Task.isCancelled else { return nil }
 
+        // Nonisolated async (Swift 5 mode): runs on the global executor, so a lazy blob read
+        // from the read-only connection or a procedural render never lands on the main thread.
         guard let artworkData = await entity.resolvedArtworkData(isDark: isDark) else { return nil }
 
         return await loadQueue.renderArtwork { [self] in
@@ -149,13 +178,13 @@ final class EntityArtworkCache: @unchecked Sendable {
 
             if let image = renderedImage {
                 cache.setObject(image, forKey: key, cost: Self.bytesPerImage)
-                Self.storeOnDisk(image, for: key)
+                storeOnDisk(image, for: key)
             }
 
             return renderedImage
         }
     }
-    
+
     /// Downsampled straight to 2x the grid size (no full-size decode), rounded corners baked in.
     private func createRenderedImage(from data: Data) -> NSImage? {
         let pointSize = ViewDefaults.gridArtworkSize
@@ -197,7 +226,33 @@ private struct EntityGridItem<T: Entity>: View {
     @Environment(\.colorScheme)
     private var colorScheme
 
-    /// Cache hits draw on the very first frame, so prewarmed covers never pop in.
+    init(
+        entity: T,
+        artworkSize: CGFloat = ViewDefaults.gridArtworkSize,
+        isHovered: Bool,
+        onSelect: @escaping () -> Void,
+        onHover: @escaping (Bool) -> Void
+    ) {
+        self.entity = entity
+        self.artworkSize = artworkSize
+        self.isHovered = isHovered
+        self.onSelect = onSelect
+        self.onHover = onHover
+        // Frame 1 already shows the cover (memory, else the earlier launch's disk tile),
+        // read here once instead of inside `body`.
+        _renderedImage = State(initialValue: EntityArtworkCache.shared.cachedOrDiskImage(for: entity, isDark: Self.isDarkAppearance))
+    }
+
+    private static var isDarkAppearance: Bool {
+        NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+    }
+
+    /// "🎸 Rock" in the Géneros grid (display only); every other entity unchanged.
+    private var gridTitle: String {
+        (entity as? CategoryEntity)?.decoratedDisplayName ?? entity.displayName
+    }
+
+    /// Memory-only cache hits draw on the very first frame, so prewarmed covers never pop in.
     private var displayedImage: NSImage? {
         EntityArtworkCache.shared.getCachedImage(for: entity, isDark: colorScheme == .dark) ?? renderedImage
     }
@@ -250,11 +305,11 @@ private struct EntityGridItem<T: Entity>: View {
             }
             
             VStack(alignment: .leading, spacing: 2) {
-                Text(entity.displayName)
+                Text(gridTitle)
                     .font(.system(size: 13, weight: .semibold))
                     .lineLimit(1)
                     .foregroundColor(.primary)
-                    .help(entity.displayName)
+                    .help(gridTitle)
 
                 if let albumEntity = entity as? AlbumEntity {
                     if let artistName = albumEntity.artistName {
@@ -367,6 +422,19 @@ private struct EntityLibraryRow<T: Entity>: View {
 
     private let thumbSize: CGFloat = 44
 
+    private var gridTitle: String {
+        (entity as? CategoryEntity)?.decoratedDisplayName ?? entity.displayName
+    }
+
+    init(entity: T, isHovered: Bool, onSelect: @escaping () -> Void, onHover: @escaping (Bool) -> Void) {
+        self.entity = entity
+        self.isHovered = isHovered
+        self.onSelect = onSelect
+        self.onHover = onHover
+        let isDark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        _renderedImage = State(initialValue: EntityArtworkCache.shared.cachedOrDiskImage(for: entity, isDark: isDark))
+    }
+
     private var displayedImage: NSImage? {
         EntityArtworkCache.shared.getCachedImage(for: entity, isDark: colorScheme == .dark) ?? renderedImage
     }
@@ -402,11 +470,11 @@ private struct EntityLibraryRow<T: Entity>: View {
             }
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(entity.displayName)
+                Text(gridTitle)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundColor(.primary)
                     .lineLimit(1)
-                    .help(entity.displayName)
+                    .help(gridTitle)
 
                 Text(rowSubtitle)
                     .font(.system(size: 11))

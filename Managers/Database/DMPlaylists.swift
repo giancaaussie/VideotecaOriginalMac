@@ -228,7 +228,7 @@ extension DatabaseManager {
 
         do {
             return try await dbQueue.read { db in
-                let artists = needArtists ? try Artist.fetchAll(db) : []
+                let artists = needArtists ? try Artist.requestWithoutArtwork().fetchAll(db) : []
                 let genres = needGenres ? try Genre.fetchAll(db) : []
 
                 var counts: [UUID: Int] = [:]

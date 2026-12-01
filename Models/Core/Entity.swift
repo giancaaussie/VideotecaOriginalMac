@@ -99,7 +99,28 @@ struct ArtistEntity: Entity {
     let name: String
     let tracks: [Track]
     let trackCount: Int
-    let artworkData: Data?
+    private let storedArtworkData: Data?
+    /// `artists.id` + blob size when the photo stays in the database until needed.
+    private var lazyArtistId: Int64?
+    private var lazyArtworkBytes = 0
+
+    /// Loaded on demand from `LazyArtworkStore`; library-wide queries don't hold photos.
+    var artworkData: Data? {
+        if let storedArtworkData { return storedArtworkData }
+        guard let lazyArtistId else { return nil }
+        return LazyArtworkStore.shared.artistArtwork(artistId: lazyArtistId)
+    }
+
+    /// True when there is a photo, without loading it.
+    var hasArtwork: Bool { storedArtworkData != nil || lazyArtistId != nil }
+
+    /// No hashing of the photo bytes inside view bodies.
+    var artworkIdentity: String {
+        if storedArtworkData == nil, let lazyArtistId {
+            return "\(id.uuidString)-\(LazyArtworkStore.artistFingerprint(artistId: lazyArtistId, bytes: lazyArtworkBytes))"
+        }
+        return "\(id.uuidString)-\(storedArtworkData?.artworkFingerprint ?? "none")"
+    }
 
     var displayName: String { LibraryFilterType.artists.localizedDisplay(name) }
 
@@ -113,8 +134,8 @@ struct ArtistEntity: Entity {
         self.tracks = tracks
         self.trackCount = tracks.count
 
-        let trackWithArt = tracks.first { $0.albumArtworkData != nil }
-        self.artworkData = trackWithArt?.albumArtworkData
+        let trackWithArt = tracks.first(where: \.hasArtwork)
+        self.storedArtworkData = trackWithArt?.albumArtworkData
     }
 
     init(name: String, trackCount: Int, artworkData: Data? = nil) {
@@ -122,7 +143,14 @@ struct ArtistEntity: Entity {
         self.name = name
         self.tracks = []
         self.trackCount = trackCount
-        self.artworkData = artworkData
+        self.storedArtworkData = artworkData
+    }
+
+    /// Photo stays in `artists.artwork_data` until a thumbnail cache miss needs it.
+    init(name: String, trackCount: Int, lazyArtistId: Int64, artworkBytes: Int) {
+        self.init(name: name, trackCount: trackCount, artworkData: nil)
+        self.lazyArtistId = lazyArtistId
+        self.lazyArtworkBytes = artworkBytes
     }
 }
 
@@ -132,7 +160,27 @@ struct AlbumEntity: Entity {
     let name: String
     let tracks: [Track]
     let trackCount: Int
-    let artworkData: Data?
+    private let storedArtworkData: Data?
+    /// Blob size when the cover stays in `albums.artwork_data` until needed.
+    private var lazyArtworkBytes = 0
+
+    /// Loaded on demand from `LazyArtworkStore`; library-wide queries don't hold covers.
+    var artworkData: Data? {
+        if let storedArtworkData { return storedArtworkData }
+        guard lazyArtworkBytes > 0, let albumId else { return nil }
+        return LazyArtworkStore.shared.albumArtwork(albumId: albumId)
+    }
+
+    /// True when there is a cover, without loading it.
+    var hasArtwork: Bool { storedArtworkData != nil || (lazyArtworkBytes > 0 && albumId != nil) }
+
+    /// No hashing of the cover bytes inside view bodies.
+    var artworkIdentity: String {
+        if storedArtworkData == nil, lazyArtworkBytes > 0, let albumId {
+            return "\(id.uuidString)-\(LazyArtworkStore.albumFingerprint(albumId: albumId, bytes: lazyArtworkBytes))"
+        }
+        return "\(id.uuidString)-\(storedArtworkData?.artworkFingerprint ?? "none")"
+    }
     let albumId: Int64?
     let year: String?
     let duration: Double?
@@ -156,8 +204,8 @@ struct AlbumEntity: Entity {
         self.artistName = nil
         self.dateAdded = nil
 
-        let trackWithArt = tracks.first { $0.albumArtworkData != nil }
-        self.artworkData = trackWithArt?.albumArtworkData
+        let trackWithArt = tracks.first(where: \.hasArtwork)
+        self.storedArtworkData = trackWithArt?.albumArtworkData
     }
 
     init(
@@ -168,8 +216,10 @@ struct AlbumEntity: Entity {
         year: String? = nil,
         duration: Double? = nil,
         artistName: String? = nil,
-        dateAdded: Date? = nil
+        dateAdded: Date? = nil,
+        lazyArtworkBytes: Int = 0
     ) {
+        self.lazyArtworkBytes = artworkData == nil ? lazyArtworkBytes : 0
         if let albumId = albumId {
             let uuidString = String(format: "00000000-0000-0000-0000-%012d", albumId)
             self.id = UUID(uuidString: uuidString) ?? UUID()
@@ -179,7 +229,7 @@ struct AlbumEntity: Entity {
         self.name = name
         self.tracks = []
         self.trackCount = trackCount
-        self.artworkData = artworkData
+        self.storedArtworkData = artworkData
         self.albumId = albumId
         self.year = year
         self.duration = duration
@@ -205,8 +255,21 @@ struct CategoryEntity: Entity {
     var artworkData: Data? { nil }
 
     /// Seed-derived, so it is stable before and after the artwork renders. Call sites add the
-    /// colour scheme, which the entity has no way to know.
-    var artworkIdentity: String { "\(id.uuidString)-generated" }
+    /// colour scheme, which the entity has no way to know. Genres with an HD playlist cover
+    /// key on that cover's hash instead.
+    var artworkIdentity: String {
+        if let hd = hdCoverFingerprint { return "\(id.uuidString)-hd-\(hd)" }
+        return "\(id.uuidString)-generated-hd"
+    }
+
+    /// "🎸 Rock" for the Géneros grid and the genre header; display only, tags untouched.
+    var decoratedDisplayName: String {
+        filterType == .genres ? GenreStyle.decoratedName(displayName) : displayName
+    }
+
+    private var hdCoverFingerprint: String? {
+        filterType == .genres ? GenreArtworkStore.shared.fingerprint(for: name) : nil
+    }
 
     init(name: String, trackCount: Int, filterType: LibraryFilterType) {
         self.id = UUID(name: "\(filterType.rawValue)-\(name)".lowercased(), namespace: EntityNamespaces.category)
@@ -231,11 +294,13 @@ struct CategoryEntity: Entity {
     }
 
     func resolvedArtworkData(isDark: Bool) async -> Data? {
-        await ImageUtils.proceduralArtwork(seed: artworkSeed, style: artworkStyle, isDark: isDark, label: artworkLabel)
+        if filterType == .genres, let hd = GenreArtworkStore.shared.tileData(for: name) { return hd }
+        return await ImageUtils.proceduralArtwork(seed: artworkSeed, style: artworkStyle, isDark: isDark, label: artworkLabel)
     }
 
     func cachedArtworkData(isDark: Bool) -> Data? {
-        ImageUtils.generatedCategoryArtwork(seed: artworkSeed, style: artworkStyle, isDark: isDark)
+        if filterType == .genres, let hd = GenreArtworkStore.shared.tileData(for: name) { return hd }
+        return ImageUtils.generatedCategoryArtwork(seed: artworkSeed, style: artworkStyle, isDark: isDark)
     }
 }
 
@@ -285,7 +350,7 @@ struct FolderEntity: Entity {
     /// Drawn on demand, like `CategoryEntity`.
     var artworkData: Data? { nil }
 
-    var artworkIdentity: String { "\(id.uuidString)-generated" }
+    var artworkIdentity: String { "\(id.uuidString)-generated-hd" }
 
     init(path: String, name: String, trackCount: Int) {
         self.id = UUID(name: "folder-\(path)".lowercased(), namespace: EntityNamespaces.category)

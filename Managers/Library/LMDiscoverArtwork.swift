@@ -65,7 +65,7 @@ extension LibraryManager {
                     copy.tracks = evaluated
                     return copy
                 }
-                guard !copy.tracks.contains(where: { $0.albumArtworkData != nil }) else { return copy }
+                guard !copy.tracks.contains(where: \.hasArtwork) else { return copy }
                 copy.tracks = playlist.type == .smart
                     ? manager.getTracksForSmartPlaylistSync(playlist)
                     : manager.loadTracksForPlaylist(playlist.id)

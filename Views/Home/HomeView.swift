@@ -150,6 +150,12 @@ struct HomeView: View {
             switch note.object as? String {
             case "downloader": selectedSidebarItem = HomeSidebarItem(type: .downloader)
             case "giancapalooza": selectedSidebarItem = HomeSidebarItem(type: .giancapalooza)
+            case "discover":
+                homeDetail = nil
+                selectedSidebarItem = HomeSidebarItem(type: .discover)
+            case "genres":
+                homeDetail = nil
+                openPinnedCategory(LibraryFilterRequest(filterType: .genres, value: ""))
             default: break
             }
         }
