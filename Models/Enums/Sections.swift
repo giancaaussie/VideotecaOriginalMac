@@ -12,8 +12,8 @@ enum Sections: String, CaseIterable, Identifiable {
         switch self {
         case .home: return String(localized: "Inicio")
         case .library: return String(localized: "Library")
-        case .genres: return String(localized: "Genres")
-        case .folders: return String(localized: "Folders")
+        case .genres: return String(localized: "Géneros")
+        case .folders: return String(localized: "Carpetas")
         }
     }
 
@@ -32,6 +32,17 @@ enum Sections: String, CaseIterable, Identifiable {
         case .library: return Icons.customMusicNoteRectangleStackFill
         case .genres: return Icons.musicPagesFill
         case .folders: return Icons.folderFill
+        }
+    }
+
+    /// Top tab bar: Library is hidden because Artists, Albums, Decades and Years live on Home.
+    static func visibleTabs(showFolders: Bool) -> [Sections] {
+        allCases.filter { section in
+            switch section {
+            case .library: return false
+            case .folders: return showFolders
+            case .home, .genres: return true
+            }
         }
     }
 }

@@ -84,6 +84,7 @@ struct ContentView: View {
     @State private var genreCachedTracks: [Track] = []
     @State private var genreSelectedSidebarItem: LibrarySidebarItem?
     @State private var genrePendingFilter: LibraryFilterRequest?
+    @State private var pendingHomeFilter: LibraryFilterRequest?
     
     @ObservedObject private var notificationManager = NotificationManager.shared
 
@@ -149,6 +150,7 @@ struct ContentView: View {
             selectedTab: $selectedTab,
             pendingLibraryFilter: $pendingLibraryFilter,
             genrePendingFilter: $genrePendingFilter,
+            pendingHomeFilter: $pendingHomeFilter,
             selectedHomeSidebarItem: $selectedHomeSidebarItem,
             showTrackDetail: showTrackDetail
         )
@@ -163,9 +165,13 @@ struct ContentView: View {
             mainWindowPanelState = MainWindowPanelState(content: newValue)
         }
         .onChange(of: libraryManager.globalSearchText) { _, newValue in
-            if !newValue.isEmpty && selectedTab != .library {
+            if !newValue.isEmpty {
                 withAnimation(.easeInOut(duration: 0.25)) {
-                    selectedTab = .library
+                    selectedTab = .home
+                    selectedHomeSidebarItem = HomeSidebarItem(
+                        type: .tracks,
+                        trackCount: libraryManager.totalTrackCount
+                    )
                 }
             }
         }
@@ -174,6 +180,11 @@ struct ContentView: View {
                 withAnimation(.easeInOut(duration: 0.25)) {
                     selectedTab = .home
                 }
+            }
+        }
+        .onChange(of: selectedTab) { _, newValue in
+            if newValue == .library {
+                selectedTab = .home
             }
         }
         .onChange(of: libraryManager.isInitialOnboardingScan) { _, isInitialScan in
@@ -353,6 +364,7 @@ struct ContentView: View {
             // appear/disappear callbacks on tab switches.
             HomeView(
                 selectedSidebarItem: $selectedHomeSidebarItem,
+                pendingFilter: $pendingHomeFilter,
                 isActiveTab: selectedTab == .home
             )
                 .opacity(selectedTab == .home ? 1 : 0)
@@ -431,6 +443,9 @@ struct ContentView: View {
     // MARK: - Event Handlers
 
     private func handleOnAppear() {
+        if selectedTab == .library {
+            selectedTab = .home
+        }
         if !libraryFilterType.isShownInLibrarySidebar {
             libraryFilterType = .artists
             libraryFilterItem = nil
@@ -551,7 +566,7 @@ private extension ContentView {
     @ToolbarContentBuilder var toolbarContent: some ToolbarContent {
         ToolbarItem(placement: .principal) {
             TabbedButtons(
-                items: Sections.allCases.filter { $0 != .folders || showFoldersTab },
+                items: Sections.visibleTabs(showFolders: showFoldersTab),
                 selection: $selectedTab,
                 animation: .transform,
                 isDisabled: false
@@ -587,7 +602,7 @@ private extension ContentView {
     @ToolbarContentBuilder var modernToolbarContent: some ToolbarContent {
         ToolbarItem(placement: .principal) {
             TabbedButtons(
-                items: Sections.allCases.filter { $0 != .folders || showFoldersTab },
+                items: Sections.visibleTabs(showFolders: showFoldersTab),
                 selection: $selectedTab,
                 style: .modern,
                 animation: .transform,
@@ -627,6 +642,7 @@ extension View {
         selectedTab: Binding<Sections>,
         pendingLibraryFilter: Binding<LibraryFilterRequest?>,
         genrePendingFilter: Binding<LibraryFilterRequest?>,
+        pendingHomeFilter: Binding<LibraryFilterRequest?>,
         selectedHomeSidebarItem: Binding<HomeSidebarItem?>,
         showTrackDetail: @escaping (Track) -> Void
     ) -> some View {
@@ -646,11 +662,10 @@ extension View {
                         if filterType == .genres {
                             selectedTab.wrappedValue = .genres
                             genrePendingFilter.wrappedValue = request
-                        } else if filterType.isShownInLibrarySidebar {
-                            selectedTab.wrappedValue = .library
-                            pendingLibraryFilter.wrappedValue = request
                         } else {
-                            selectedTab.wrappedValue = .library
+                            // Artists, albums, decades and years live on Home now.
+                            selectedTab.wrappedValue = .home
+                            pendingHomeFilter.wrappedValue = request
                         }
                     }
                 }

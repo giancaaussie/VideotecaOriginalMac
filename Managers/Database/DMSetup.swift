@@ -606,46 +606,18 @@ extension DatabaseManager {
     
     // MARK: - Seed Default Pinned Items
     static func seedDefaultPinnedItems(in db: Database) throws {
-        // Check if pinned_items table is empty (first time setup)
+        // Only seed when the table is empty so a user's pins are never overwritten,
+        // but a wipe, reset, or fresh install always comes back with the same set.
         let pinnedCount = try PinnedItem.fetchCount(db)
-        
-        if pinnedCount == 0 {
-            Logger.info("Seeding default pinned items")
-            
-            // Get the default playlists that were just created
-            let favoritesPlaylist = try Playlist
-                .filter(Playlist.Columns.name == DefaultPlaylists.favorites)
-                .fetchOne(db)
-            
-            let mostPlayedPlaylist = try Playlist
-                .filter(Playlist.Columns.name == DefaultPlaylists.mostPlayed)
-                .fetchOne(db)
-            
-            // Artists and Albums are ordinary pins now, so they can be reordered or removed.
-            try insertDefaultCategoryPins(in: db, startingAt: 0)
-            let playlistOrder = defaultCategoryPins.count
+        guard pinnedCount == 0 else { return }
 
-            // Create pinned items for these playlists
-            if let favorites = favoritesPlaylist {
-                let pinnedFavorites = PinnedItem(playlist: favorites)
-                var savedItem = pinnedFavorites
-                savedItem.sortOrder = playlistOrder
-                try savedItem.insert(db)
-                Logger.info("Pinned default playlist: \(favorites.name)")
-            }
-
-            if let mostPlayed = mostPlayedPlaylist {
-                let pinnedMostPlayed = PinnedItem(playlist: mostPlayed)
-                var savedItem = pinnedMostPlayed
-                savedItem.sortOrder = playlistOrder + 1
-                try savedItem.insert(db)
-                Logger.info("Pinned default playlist: \(mostPlayed.name)")
-            }
-        }
+        Logger.info("Seeding default pinned items")
+        try insertDefaultCategoryPins(in: db, startingAt: 0)
     }
 
-    /// Shared by first-run seeding and the v15 migration so both produce the same pins.
-    static let defaultCategoryPins: [LibraryFilterType] = [.artists, .albums]
+    /// Gianca's Home sidebar: Artists, Albums, Decades, Years.
+    /// Shared by first-run seeding, empty-table recovery, and the v15 migration.
+    static let defaultCategoryPins: [LibraryFilterType] = [.artists, .albums, .decades, .years]
 
     static func insertDefaultCategoryPins(in db: Database, startingAt sortOrder: Int) throws {
         for (offset, filterType) in defaultCategoryPins.enumerated() {

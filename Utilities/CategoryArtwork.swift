@@ -30,19 +30,19 @@ enum CategoryArtworkStyle: String {
     case decade
     case folder
 
-    /// Narrow hue range per type, except genres, which take the whole wheel.
+    /// Narrow hue range per type, except genres, decades, and years, which use the whole wheel
+    /// so adjacent decades/years can land on visually distinct colors.
     private var hueBand: (start: CGFloat, span: CGFloat) {
         switch self {
-        case .genre: return (0, 1)         // full wheel
-        case .year: return (0.45, 0.17)    // teal → blue
-        case .decade: return (0.03, 0.11)  // amber → peach
+        case .genre, .year, .decade: return (0, 1)
         case .folder: return (0.25, 0.13)  // sage → green
         }
     }
 
     /// Hue distance between a tile's two stops, capped so one tile never reads as a duotone.
     private var gradientSpread: CGFloat {
-        min(hueBand.span * 0.45, 0.1)
+        if self == .year || self == .decade { return 0.12 }
+        return min(hueBand.span * 0.45, 0.1)
     }
 
     /// Bucketed so two entities either share a hue or differ visibly, never collide invisibly.
@@ -52,18 +52,51 @@ enum CategoryArtworkStyle: String {
 
     private static let goldenRatio: CGFloat = 0.618033988749895
 
+    /// Curated hues for common decades; anything else (and every year) uses a golden-ratio
+    /// step from the numeric value so adjacent tiles don't share a color.
+    private static let decadeHues: [Int: CGFloat] = [
+        1940: 0.08,  // amber
+        1950: 0.58,  // teal
+        1960: 0.78,  // violet
+        1970: 0.12,  // gold
+        1980: 0.92,  // magenta
+        1990: 0.33,  // green
+        2000: 0.62,  // blue
+        2010: 0.48,  // cyan
+        2020: 0.72   // purple
+    ]
+
+    private static func distinctHue(from label: String?, style: CategoryArtworkStyle) -> CGFloat? {
+        guard style == .year || style == .decade, let label else { return nil }
+        let digits = label.filter(\.isNumber)
+        guard let value = Int(digits), !digits.isEmpty else { return nil }
+        if style == .decade {
+            let decade = (value / 10) * 10
+            if let hue = decadeHues[decade] { return hue }
+            return (CGFloat(decade) * 0.17).truncatingRemainder(dividingBy: 1.0)
+        }
+        // ~133° between consecutive years, so 1991 and 1992 never look alike.
+        return (CGFloat(value) * 0.37).truncatingRemainder(dividingBy: 1.0)
+    }
+
     /// Only years and decades: short fixed-width values that won't truncate at tile size.
     var drawsLabel: Bool {
         self == .year || self == .decade
     }
 
-    func palette(hue hueHash: Int, isDark: Bool) -> CategoryArtworkPalette {
+    func palette(hue hueHash: Int, isDark: Bool, label: String? = nil) -> CategoryArtworkPalette {
         let band = hueBand
 
-        // Golden-ratio stepping, so consecutive buckets land far apart on the band.
-        let bucket = hueHash % hueBucketCount
-        let position = (CGFloat(bucket) * Self.goldenRatio).truncatingRemainder(dividingBy: 1.0)
-        let hue = (band.start + position * band.span).truncatingRemainder(dividingBy: 1.0)
+        // Years and decades take a hue from the number itself so neighbors (1991 vs 1992,
+        // 1960s vs 1970s) land far apart on the wheel instead of sharing one amber/teal band.
+        let hue: CGFloat
+        if let labeledHue = Self.distinctHue(from: label, style: self) {
+            hue = labeledHue
+        } else {
+            let bucket = hueHash % hueBucketCount
+            let position = (CGFloat(bucket) * Self.goldenRatio).truncatingRemainder(dividingBy: 1.0)
+            hue = (band.start + position * band.span).truncatingRemainder(dividingBy: 1.0)
+        }
         let secondHue = (hue + gradientSpread).truncatingRemainder(dividingBy: 1.0)
 
         // Tone varies within a bucket, so a hue collision still reads as a different shade.
@@ -79,9 +112,11 @@ enum CategoryArtworkStyle: String {
         }
 
         // Pastel in light mode, pulled down in dark so a wall of tiles doesn't glare.
+        // Decades and years get a slightly richer saturation so their varied hues read clearly.
+        let rich = self == .year || self == .decade
         return CategoryArtworkPalette(
-            start: tint(hue, saturation: isDark ? 0.42 : 0.34, brightness: isDark ? 0.42 : 0.94),
-            end: tint(secondHue, saturation: isDark ? 0.5 : 0.46, brightness: isDark ? 0.30 : 0.86),
+            start: tint(hue, saturation: isDark ? (rich ? 0.52 : 0.42) : (rich ? 0.44 : 0.34), brightness: isDark ? 0.42 : 0.94),
+            end: tint(secondHue, saturation: isDark ? (rich ? 0.60 : 0.5) : (rich ? 0.54 : 0.46), brightness: isDark ? 0.30 : 0.86),
             accent: NSColor(hue: secondHue, saturation: isDark ? 0.35 : 0.30, brightness: isDark ? 0.62 : 1.0, alpha: 1),
             accentAlpha: isDark ? 0.14 : 0.32,
             // Stepped away from the backdrop's brightness, or the number is as faint as the lines.
@@ -221,7 +256,7 @@ extension ImageUtils {
         let hLayout = mix(hash, 2)
         let hAngle = mix(hash, 3)
 
-        let palette = style.palette(hue: hColor, isDark: isDark)
+        let palette = style.palette(hue: hColor, isDark: isDark, label: label)
 
         let angle = CGFloat(hAngle % 628) / 100.0  // 0 to ~2π
         let endX = CGFloat(size) * (0.5 + 0.5 * cos(angle))

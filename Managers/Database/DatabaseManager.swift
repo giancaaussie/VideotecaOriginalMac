@@ -67,6 +67,12 @@ class DatabaseManager: ObservableObject {
         // Use migration system for both new and existing databases
         try DatabaseMigrator.migrate(dbQueue)
 
+        // If pinned_items was wiped (reset, empty rebuild), restore the default Home pins
+        // without touching a list the user already set.
+        try dbQueue.write { db in
+            try DatabaseManager.seedDefaultPinnedItems(in: db)
+        }
+
         // Restore any photos wiped by a rebuild, then export the rest to disk
         // off the current queue so opening the library stays snappy.
         let queue = dbQueue

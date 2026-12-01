@@ -40,9 +40,7 @@ struct HomeSidebarView: View {
                 showIcon: true,
                 iconColor: .secondary,
                 showCount: false,
-                trailingContent: { item in
-                    trailingContentView(for: item)
-                },
+                trailingContent: nil,
                 reorderableFromIndex: fixedItemCount,
                 // swiftlint:disable:next trailing_closure
                 onReorder: { reorderedItems in
@@ -214,25 +212,6 @@ struct HomeSidebarView: View {
         guard case .pinned(let pinnedItem) = item.source,
               let playlistId = pinnedItem.playlistId else { return nil }
         return playlistManager.playlists.first { $0.id == playlistId }
-    }
-
-    private func trailingContentView(for item: HomeSidebarItem) -> AnyView {
-        if case .pinned(let pinnedItem) = item.source {
-            return AnyView(
-                Button(action: {
-                    Task {
-                        await libraryManager.removePinnedItem(pinnedItem)
-                    }
-                }, label: {
-                    Image(systemName: "pin.fill")
-                        .font(.system(size: 11))
-                        .foregroundColor(selectedItem?.id == item.id ? .white.opacity(0.8) : .secondary)
-                })
-                .buttonStyle(.plain)
-                .help("Quitar de Inicio")
-            )
-        }
-        return AnyView(EmptyView())
     }
 
     // MARK: - Reorder Pinned Items

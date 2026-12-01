@@ -38,6 +38,7 @@ struct HomeView: View {
     private var trackTableRowSize: TableRowSize = .expanded
     
     @Binding var selectedSidebarItem: HomeSidebarItem?
+    @Binding var pendingFilter: LibraryFilterRequest?
     @State private var pinnedItemTracks: [Track] = []
     @State private var pinnedEntity: (any Entity)?
     @State private var resolvedPinnedItemID: Int64?
@@ -108,6 +109,11 @@ struct HomeView: View {
                     detailRoleCarrier = nil
                 }
         }
+        .onChange(of: pendingFilter) { _, request in
+            guard let request else { return }
+            pendingFilter = nil
+            openPinnedCategory(request)
+        }
     }
 
     // MARK: - Discover View
@@ -142,12 +148,64 @@ struct HomeView: View {
     }
     
     // MARK: - Tracks View
+
+    private var displayedHomeTracks: [Track] {
+        libraryManager.globalSearchText.isEmpty
+            ? libraryManager.tracks
+            : libraryManager.searchResults
+    }
+
+    private func openPinnedCategory(_ request: LibraryFilterRequest) {
+        guard let pin = libraryManager.pinnedItems.first(where: {
+            $0.itemType == .category && $0.filterType == request.filterType
+        }) else { return }
+
+        selectedSidebarItem = HomeSidebarItem(pinnedItem: pin, trackCount: pinCount(for: pin))
+
+        // A bare category pin just shows the grid (artists photos, albums, decades, years).
+        // A specific value opens that entity's detail on top.
+        guard !request.value.isEmpty else { return }
+
+        let entity: (any Entity)?
+        switch request.filterType {
+        case .artists, .albumArtists, .composers:
+            entity = libraryManager.cachedArtistEntities.first { $0.name == request.value }
+                ?? ArtistEntity(name: request.value, trackCount: 0)
+        case .albums:
+            if let albumId = request.albumId,
+               let match = libraryManager.cachedAlbumEntities.first(where: { $0.albumId == albumId }) {
+                entity = match
+            } else {
+                entity = libraryManager.cachedAlbumEntities.first { $0.name == request.value }
+                    ?? AlbumEntity(name: request.value, trackCount: 0, albumId: request.albumId)
+            }
+        case .decades, .years, .genres:
+            entity = CategoryEntity(name: request.value, trackCount: 0, filterType: request.filterType)
+        default:
+            entity = nil
+        }
+
+        if let entity {
+            detailRoleCarrier = pin
+            homeDetail = .entity(entity)
+        }
+    }
+
+    private func pinCount(for pin: PinnedItem) -> Int {
+        switch pin.filterType {
+        case .artists: return libraryManager.artistCount
+        case .albums: return libraryManager.cachedAlbumEntities.count
+        default: return 0
+        }
+    }
     
     private var tracksView: some View {
         VStack(alignment: .leading, spacing: 0) {
             // Header
             TrackListHeader(
-                title: String(localized: "Todos los temas"),
+                title: libraryManager.globalSearchText.isEmpty
+                    ? String(localized: "Todos los temas")
+                    : String(localized: "Resultados"),
                 sortOrder: $trackTableSortOrder,
                 tableRowSize: $trackTableRowSize
             )
@@ -155,7 +213,7 @@ struct HomeView: View {
             Divider()
             
             // Show loading or tracks
-            if libraryManager.tracks.isEmpty {
+            if displayedHomeTracks.isEmpty && libraryManager.tracks.isEmpty && libraryManager.globalSearchText.isEmpty {
                 ActivityAnimation(size: .large)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .onAppear {
@@ -165,12 +223,12 @@ struct HomeView: View {
                     }
             } else {
                 TrackView(
-                    tracks: libraryManager.tracks,
+                    tracks: displayedHomeTracks,
                     playlistID: nil,
                     entityID: nil,
                     sortOrder: $trackTableSortOrder,
                     onPlayTrack: { track in
-                        playlistManager.playTrack(track, fromTracks: libraryManager.tracks)
+                        playlistManager.playTrack(track, fromTracks: displayedHomeTracks)
                         playlistManager.currentQueueSource = .library
                     },
                     contextMenuItems: { track, _ in
@@ -315,7 +373,7 @@ struct HomeView: View {
 #Preview {
     @Previewable @State var selectedSidebarItem: HomeSidebarItem?
 
-    HomeView(selectedSidebarItem: $selectedSidebarItem)
+    HomeView(selectedSidebarItem: $selectedSidebarItem, pendingFilter: .constant(nil))
         .environmentObject(LibraryManager())
         .environmentObject(PlaybackManager(libraryManager: LibraryManager(), playlistManager: PlaylistManager()))
         .environmentObject(PlaylistManager())
