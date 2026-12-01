@@ -348,11 +348,6 @@ enum ImageUtils {
             cachedBackgroundGradientColors(id: id, imageData: imageData, isDark: isDark)
         }.value
     }
-
-    /// One place, so a pasted image and a downloaded favicon end up the same size.
-    static func compressStationArtwork(from imageData: Data) -> Data? {
-        compressImage(from: imageData, maxDimension: 480)
-    }
 }
 
 // MARK: - Color Cache Object

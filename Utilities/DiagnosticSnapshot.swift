@@ -103,8 +103,7 @@ enum DiagnosticSnapshot {
                 "loveSyncEnabled": defaults.boolOrNull("loveSyncEnabled"),
                 "onlineLyricsEnabled": defaults.boolOrNull("onlineLyricsEnabled"),
                 "artistInfoFetchEnabled": defaults.boolOrNull("artistInfoFetchEnabled"),
-                "artistInfoPeriodicRefreshEnabled": defaults.boolOrNull("artistInfoPeriodicRefreshEnabled"),
-                "internetRadioEnabled": defaults.boolOrNull("internetRadioEnabled")
+                "artistInfoPeriodicRefreshEnabled": defaults.boolOrNull("artistInfoPeriodicRefreshEnabled")
             ]
         ]
 

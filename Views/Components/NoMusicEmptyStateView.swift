@@ -2,11 +2,9 @@ import SwiftUI
 
 struct NoMusicEmptyStateView: View {
     @EnvironmentObject var libraryManager: LibraryManager
-    @ObservedObject private var radioManager = InternetRadioManager.shared
     @State private var stableScanningState = false
     @State private var scanningStateTimer: Timer?
     @State private var showFormatsPopover = false
-    @State private var isDownloadingStations = false
 
     // Customization options
     let context: EmptyStateContext
@@ -54,10 +52,7 @@ struct NoMusicEmptyStateView: View {
 
     var body: some View {
         VStack(spacing: context.spacing) {
-            if isDownloadingStations {
-                downloadingStationsContent
-                    .transition(.opacity)
-            } else if stableScanningState && shouldShowScanningState {
+            if stableScanningState && shouldShowScanningState {
                 // Show scanning animation during initial scan until threshold is reached
                 scanningProgressContent
                     .transition(.opacity)
@@ -141,36 +136,15 @@ struct NoMusicEmptyStateView: View {
                     .font(context.titleFont)
                     .fontWeight(.semibold)
 
-                Text("Play music from your library or start with internet radio.")
+                Text("Add a music folder to start playing your library.")
                     .font(.title3)
                     .foregroundColor(.secondary)
-                .multilineTextAlignment(.center)
+                    .multilineTextAlignment(.center)
             }
 
-            HStack(spacing: 14) {
-                onboardingButton(
-                    title: String(localized: "Add Music Folder"),
-                    subtitle: String(localized: "Scan music stored on this Mac or an external drive."),
-                    icon: Icons.folderBadgePlus,
-                    action: libraryManager.addFolder
-                )
-
-                onboardingButton(
-                    title: String(localized: "Explore Internet Radio"),
-                    subtitle: String(localized: "Download a starter set of popular stations."),
-                    icon: Icons.radioFill
-                ) {
-                    isDownloadingStations = true
-                    Task {
-                        await Task.yield()
-                        let result = await radioManager.downloadTopStations()
-                        isDownloadingStations = false
-                        guard result.canOpenRadio else { return }
-                        NotificationCenter.default.post(name: .navigateToInternetRadio, object: nil)
-                    }
-                }
-                .disabled(isDownloadingStations || radioManager.isFetchingDefaults)
-            }
+            Button("Add Music Folder", action: libraryManager.addFolder)
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
 
             supportedFormatsButton
         }
@@ -206,32 +180,6 @@ struct NoMusicEmptyStateView: View {
         }
     }
 
-    private func onboardingButton(
-        title: String,
-        subtitle: String,
-        icon: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 10) {
-                Image(systemName: icon)
-                    .font(.system(size: 24))
-                    .foregroundStyle(.tint)
-                    .frame(height: 24)
-                Text(title)
-                    .font(.headline)
-                Text(subtitle)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.leading)
-            }
-            .frame(width: 230, height: 105, alignment: .topLeading)
-            .padding(18)
-            .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 12))
-        }
-        .buttonStyle(.plain)
-    }
-
     private var supportedFormatsButton: some View {
         Button {
             showFormatsPopover.toggle()
@@ -249,21 +197,6 @@ struct NoMusicEmptyStateView: View {
     }
 
     // MARK: - Scanning Progress Content
-
-    private var downloadingStationsContent: some View {
-        VStack(spacing: 20) {
-            ActivityAnimation(size: .large)
-
-            Text("Downloading popular stations...")
-                .font(.title2)
-                .fontWeight(.semibold)
-
-            Text("This may take a moment")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-        }
-        .transition(.opacity)
-    }
 
     private var scanningProgressContent: some View {
         VStack(spacing: 20) {

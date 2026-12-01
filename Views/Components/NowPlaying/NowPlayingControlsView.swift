@@ -87,7 +87,7 @@ struct NowPlayingControlsView: View {
         Button(action: {
             playbackManager.togglePlayPause()
         }, label: {
-            PlayPauseIcon(isPlaying: playbackManager.isPlaying, stopInsteadOfPause: playbackManager.hasStation)
+            PlayPauseIcon(isPlaying: playbackManager.isPlaying)
                 .frame(width: 42 * scale, height: 42 * scale)
                 .background(
                     Circle()

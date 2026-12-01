@@ -41,25 +41,8 @@ final class CrescendoPlaybackBackend: PlaybackBackend {
         onMain { player.duration }
     }
 
-    var currentStreamFormat: StreamFormat? {
-        onMain {
-            player.currentFormat.map {
-                StreamFormat(
-                    sampleRate: $0.sampleRate,
-                    channelCount: $0.channelCount,
-                    codec: $0.codec,
-                    bitrate: $0.bitrate
-                )
-            }
-        }
-    }
-
     var currentEntryId: AudioEntryId? {
         onMain { player.currentEntryId.map { AudioEntryId(id: $0.id) } }
-    }
-
-    func playStream(url: URL, entryId: AudioEntryId) {
-        onMain { player.play(streamURL: url, entryId: CrescendoEntryId(id: entryId.id)) }
     }
 
     var queue: [AudioEntryId] {
@@ -106,7 +89,6 @@ final class CrescendoPlaybackBackend: PlaybackBackend {
             // order, ignoring Petrichor's repeat, shuffle and injected lookahead.
             player.remoteCommandsEnabled = false
             player.crossfadeCurve = .linear
-            player.streamDestinationPolicy = CrescendoPlayer.publicInternetStreamDestinationPolicy
             installLogBridge()
         }
     }
@@ -354,13 +336,6 @@ final class CrescendoPlaybackBackend: PlaybackBackend {
         backendDelegate?.backendDidFinishBuffering(with: AudioEntryId(id: entryId.id))
     }
 
-    func handleStreamMetadata(entryId: CrescendoEntryId, metadata: [String: String]) {
-        backendDelegate?.backendDidReadStreamMetadata(
-            entryId: AudioEntryId(id: entryId.id),
-            metadata: metadata
-        )
-    }
-
     func handleSkippedEntry(entryId: CrescendoEntryId, url: URL, reason: CrescendoError) {
         Logger.warning("Crescendo skipped \(url.lastPathComponent): \(reason.localizedDescription)")
         backendDelegate?.backendDidSkipQueueEntry(entryId: AudioEntryId(id: entryId.id))
@@ -384,7 +359,6 @@ final class CrescendoPlaybackBackend: PlaybackBackend {
     private static func mapState(_ state: CrescendoPlayerState) -> AudioPlayerState {
         switch state {
         case .idle, .ready: return .ready
-        // The stream-connect window; local files never enter it.
         case .buffering: return .buffering
         case .playing: return .playing
         case .paused: return .paused
@@ -428,10 +402,6 @@ final class CrescendoPlaybackBackend: PlaybackBackend {
     }
 
     private static func mapError(_ error: CrescendoError) -> AudioPlayerError {
-        if case .streamingError(let underlying) = error,
-           underlying is StreamDestinationRejected {
-            return .restrictedStreamDestination
-        }
         switch error {
         case .fileNotFound: return .fileNotFound
         case .unsupportedFormat: return .invalidFormat
@@ -504,12 +474,10 @@ private final class CrescendoDelegateBridge: CrescendoPlayerDelegate {
     }
 
     func playerDidReadMetadata(
-        _ player: CrescendoPlayer,
-        entryId: CrescendoEntryId,
-        metadata: [String: String]
-    ) {
-        owner?.handleStreamMetadata(entryId: entryId, metadata: metadata)
-    }
+        _: CrescendoPlayer,
+        entryId _: CrescendoEntryId,
+        metadata _: [String: String]
+    ) {}
 
     func playerDidChangeAudioRouteProfile(_ player: CrescendoPlayer, profile: CrescendoAudioRouteProfile) {
         owner?.handleAudioRouteProfile(profile)

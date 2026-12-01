@@ -8,8 +8,6 @@ struct PlaylistSidebarView: View {
     @State private var selectedSidebarItem: PlaylistSidebarItem?
     @State private var playlistToDelete: Playlist?
     @State private var showingDeleteConfirmation = false
-    @AppStorage("internetRadioEnabled")
-    private var internetRadioEnabled = true
 
     var body: some View {
         VStack(spacing: 0) {
@@ -78,12 +76,6 @@ struct PlaylistSidebarView: View {
                     playlistManager.showCreateSmartPlaylistModal()
                 }
                 .disabled(!libraryManager.hasLocalMusic)
-
-                if internetRadioEnabled {
-                    Button("New Station Collection") {
-                        playlistManager.showCreateStationCollectionEditor()
-                    }
-                }
             } label: {
                 Image(systemName: "plus")
                     .font(.system(size: 14))
@@ -174,22 +166,20 @@ struct PlaylistSidebarView: View {
 
     private var allPlaylistItems: [PlaylistSidebarItem] {
         playlistManager.playlists
-            .filter { libraryManager.hasLocalMusic || $0.type == .stations }
+            .filter { $0.type != .stations }
             .map { PlaylistSidebarItem(playlist: $0) }
     }
 
     // MARK: - Reorder Playlists
 
     private func handlePlaylistReorder(_ reorderedItems: [PlaylistSidebarItem]) {
-        if libraryManager.hasLocalMusic {
-            playlistManager.reorderPlaylists(reorderedItems.map(\.playlist))
-            return
-        }
-
         let visible = reorderedItems.map(\.playlist)
+        let visibleIds = Set(visible.map(\.id))
         var iterator = visible.makeIterator()
+        // Hidden legacy station collections keep their place in the stored order.
         let reorderedPlaylists = playlistManager.playlists.map { playlist in
-            playlist.type == .stations ? (iterator.next() ?? playlist) : playlist
+            guard visibleIds.contains(playlist.id) else { return playlist }
+            return iterator.next() ?? playlist
         }
         playlistManager.reorderPlaylists(reorderedPlaylists)
     }

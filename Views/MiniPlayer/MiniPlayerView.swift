@@ -106,11 +106,9 @@ struct MiniPlayerView: View {
         playbackManager.currentTrack != nil
     }
 
-    private var hasStation: Bool { playbackManager.hasStation }
-
     private var effectivePanel: MiniPlayerPanel {
         if panel == .queue && !playbackManager.canShowCompactPlaybackQueue { return .none }
-        return hasStation && panel == .lyrics ? .none : panel
+        return panel
     }
 
     /// Artwork's primary dominant color, used to tint the play/pause button,
@@ -198,11 +196,6 @@ struct MiniPlayerView: View {
         }
         .onChange(of: miniPlayerAlwaysOnTop) {
             applyWindowLevel()
-        }
-        .onChange(of: hasStation) {
-            // `effectivePanel` can suppress the drawer; the window still has to resize.
-            // Not `collapsePanel()`, which would erase the saved preference.
-            applyWindowSizing(animated: true)
         }
         .onChange(of: playbackManager.canShowCompactPlaybackQueue) {
             applyWindowSizing(animated: true)
@@ -309,7 +302,7 @@ struct MiniPlayerView: View {
 
                     PanelToolbarButton(
                         isActive: effectivePanel == .lyrics,
-                        isEnabled: hasCurrentTrack && !hasStation,
+                        isEnabled: hasCurrentTrack,
                         activeTint: artworkTint,
                         activeHelp: String(localized: "Hide Lyrics"),
                         inactiveHelp: String(localized: "Show Lyrics"),
@@ -358,7 +351,7 @@ struct MiniPlayerView: View {
                 PlayerProgressBar(
                     accent: controlColor,
                     neutral: overlayTextColor,
-                    compactStreamIndicator: true
+                    compact: true
                 )
                 .frame(height: 14)
             }

@@ -315,6 +315,11 @@ extension DatabaseManager {
     }
 
     // MARK: - Internet Radio Table
+    //
+    // Kept so `v13_add_discover_radio_and_category_pins` (and a fresh install) still
+    // create the same schema v1.7.3 libraries already have. The tables are unused:
+    // dropping them, or dropping the migration that creates them, would make GRDB
+    // refuse to open an existing database.
     static func createInternetRadioTable(in db: Database) throws {
         try db.createTableIfNotExists("internet_radio") { t in
             t.autoIncrementedPrimaryKey("id")

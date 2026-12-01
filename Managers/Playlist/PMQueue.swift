@@ -36,19 +36,15 @@ extension PlaylistManager {
         currentQueue.removeAll()
         currentQueueIndex = -1
         currentPlaylist = nil
-        // A stream isn't a queue member, so emptying the queue must not disconnect it.
-        // The engine's own queue is already empty while streaming, so the rest is a no-op.
-        if audioPlayer?.currentStation == nil {
-            audioPlayer?.stop()
-            audioPlayer?.currentTrack = nil
-        }
+        audioPlayer?.stop()
+        audioPlayer?.currentTrack = nil
         audioPlayer?.queueDidClear()
         Logger.info("Cleared playback queue")
     }
 
     func playNext(_ track: Track) {
         AppCoordinator.shared?.cancelPlaybackRestoration()
-        // A standby queue (entries but no cursor, as radio and Clear Queue leave it) takes
+        // A standby queue (entries but no cursor, as Clear Queue leaves it) takes
         // an insertion at the front; only a genuinely empty one is initialised.
         if !currentQueue.isEmpty, currentQueueIndex < 0 {
             stageInStandbyQueue(track, atFront: true)
@@ -57,10 +53,6 @@ extension PlaylistManager {
 
         if currentQueue.isEmpty {
             currentQueue = [track]
-            guard audioPlayer?.currentStation == nil else {
-                currentQueueIndex = -1
-                return
-            }
             currentQueueIndex = 0
             audioPlayer?.startQueue(at: 0)
             return
@@ -105,10 +97,6 @@ extension PlaylistManager {
 
         if currentQueue.isEmpty {
             currentQueue = [track]
-            guard audioPlayer?.currentStation == nil else {
-                currentQueueIndex = -1
-                return
-            }
             currentQueueIndex = 0
             audioPlayer?.startQueue(at: 0)
             return
@@ -188,8 +176,7 @@ extension PlaylistManager {
         guard let audioPlayer, audioPlayer.hasMirroredQueue else {
             // No engine queue to disagree with; reorder the whole thing app-side.
             currentQueue.shuffle()
-            // A standby queue has no active row, and inventing one would present the first
-            // track as playing while radio actually owns the player.
+            // A standby queue has no active row, so don't invent a cursor.
             if currentQueueIndex >= 0 {
                 currentQueueIndex = 0
             }

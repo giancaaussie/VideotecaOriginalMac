@@ -106,9 +106,6 @@ struct PlayerView: View {
         .onChange(of: playbackManager.currentTrack?.id) {
             updateGradientColors()
         }
-        .onChange(of: playbackManager.currentStation?.artworkCacheID) {
-            updateGradientColors()
-        }
         .onChange(of: colorScheme) {
             updateGradientColors()
         }
@@ -152,49 +149,33 @@ struct PlayerView: View {
     // MARK: - Left Section Components
 
     @ViewBuilder private var albumArtwork: some View {
-        if let station = playbackManager.currentStation {
-            PlayerStationArtView(artworkID: station.artworkCacheID, artworkData: station.artworkData)
-                .equatable()
-        } else {
-            let trackArtworkInfo = playbackManager.currentTrack.map { track in
-                TrackArtworkInfo(id: track.id, artworkData: track.artworkData)
-            }
-
-            PlayerAlbumArtView(
-                trackInfo: trackArtworkInfo,
-                contextMenuItems: currentTrackContextMenuItems
-            ) {
-                if let currentTrack = playbackManager.currentTrack {
-                    NotificationCenter.default.post(
-                        name: NSNotification.Name("ShowTrackInfo"),
-                        object: nil,
-                        userInfo: ["track": currentTrack]
-                    )
-                }
-            }
-            .equatable()
+        let trackArtworkInfo = playbackManager.currentTrack.map { track in
+            TrackArtworkInfo(id: track.id, artworkData: track.artworkData)
         }
+
+        PlayerAlbumArtView(
+            trackInfo: trackArtworkInfo,
+            contextMenuItems: currentTrackContextMenuItems
+        ) {
+            if let currentTrack = playbackManager.currentTrack {
+                NotificationCenter.default.post(
+                    name: NSNotification.Name("ShowTrackInfo"),
+                    object: nil,
+                    userInfo: ["track": currentTrack]
+                )
+            }
+        }
+        .equatable()
     }
 
     @ViewBuilder private var trackDetails: some View {
-        if let station = playbackManager.currentStation {
-            PlayerStationDetailsView(
-                stationName: station.name,
-                nowPlaying: playbackManager.streamNowPlayingTitle,
-                description: station.description,
-                format: playbackManager.streamFormat,
-                showTechnicalInfo: showTrackTechnicalInfo
-            )
-            .equatable()
-        } else {
-            PlayerTrackDetailsView(
-                track: playbackManager.currentTrack,
-                contextMenuItems: currentTrackContextMenuItems,
-                playlistManager: playlistManager,
-                showTechnicalInfo: showTrackTechnicalInfo
-            )
-            .equatable()
-        }
+        PlayerTrackDetailsView(
+            track: playbackManager.currentTrack,
+            contextMenuItems: currentTrackContextMenuItems,
+            playlistManager: playlistManager,
+            showTechnicalInfo: showTrackTechnicalInfo
+        )
+        .equatable()
     }
 
     // MARK: - Center Section Components
@@ -251,10 +232,7 @@ struct PlayerView: View {
         Button(action: {
             playbackManager.togglePlayPause()
         }, label: {
-            PlayPauseIcon(
-                isPlaying: playbackManager.isPlaying,
-                stopInsteadOfPause: playbackManager.hasStation
-            )
+            PlayPauseIcon(isPlaying: playbackManager.isPlaying)
                 .frame(width: 42, height: 42)
                 .background(
                     Circle()
@@ -274,7 +252,7 @@ struct PlayerView: View {
             },
             perform: {}
         )
-        .disabled(playbackManager.currentTrack == nil && playbackManager.currentStation == nil)
+        .disabled(playbackManager.currentTrack == nil)
         .help(playbackManager.playPauseActionTitle)
         .id("playPause")
     }
@@ -466,7 +444,6 @@ struct PlayerView: View {
         playbackManager.currentTrack != nil
     }
 
-    /// `currentTrack` is nil for radio, so these key off "is anything loaded".
     private var controlsTinted: Bool {
         useArtworkColors && tintPlaybackControls
     }
@@ -731,12 +708,10 @@ struct PlayerAlbumArtView: View, Equatable {
 struct AlbumArtworkImage: View {
     let artworkData: Data?
     var placeholderIcon: String = Icons.musicNote
-    /// No detail view behind a station, so no hover or click.
-    var interactive: Bool = true
 
     @State private var isHovered = false
 
-    private var hovering: Bool { interactive && isHovered }
+    private var hovering: Bool { isHovered }
 
     var body: some View {
         ZStack {
@@ -753,10 +728,7 @@ struct AlbumArtworkImage: View {
         .scaleEffect(hovering ? 1.05 : 1.0)
         .animation(.easeInOut(duration: 0.2), value: hovering)
         .contentShape(Rectangle())
-        .onHover { newValue in
-            guard interactive else { return }
-            isHovered = newValue
-        }
+        .onHover { isHovered = $0 }
     }
 }
 
