@@ -34,7 +34,7 @@ struct LibrarySidebarView: View {
                     libraryManager.totalTrackCount :
                     libraryManager.searchResults.count,
                 selectedItem: $selectedSidebarItem,
-                showAllItem: !libraryManager.globalSearchText.isEmpty,
+                showAllItem: selectedFilterType == .artists || !libraryManager.globalSearchText.isEmpty,
                 onItemTap: { item in
                     handleItemSelection(item)
                 },
@@ -79,9 +79,11 @@ struct LibrarySidebarView: View {
                         selectedFilterItem = allItem
                         selectedSidebarItem = LibrarySidebarItem(allItemFor: selectedFilterType, count: totalCount)
                     } else if !oldValue.isEmpty && newValue.isEmpty {
-                        // Exiting search mode - select first available item if current selection is "All"
+                        // Exiting search: Artists stay on "All" (photo grid). Other types pick the first item.
                         if let currentSelection = selectedFilterItem, currentSelection.isAllItem {
-                            if !filteredItems.isEmpty {
+                            if selectedFilterType == .artists {
+                                selectAllArtistsItem()
+                            } else if !filteredItems.isEmpty {
                                 selectedFilterItem = filteredItems.first
                                 if let filterItem = selectedFilterItem {
                                     selectedSidebarItem = LibrarySidebarItem(filterItem: filterItem)
@@ -223,6 +225,12 @@ struct LibrarySidebarView: View {
             if filteredItems.contains(where: { $0.name == current.name && $0.albumId == current.albumId }) {
                 return
             }
+        }
+
+        // Artists default to "All" so the photo grid is what opens — not the first name (e.g. "1915").
+        if selectedFilterType == .artists && libraryManager.globalSearchText.isEmpty && searchText.isEmpty {
+            selectAllArtistsItem()
+            return
         }
 
         selectedFilterItem = filteredItems.first

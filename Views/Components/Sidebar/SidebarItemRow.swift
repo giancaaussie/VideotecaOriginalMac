@@ -68,7 +68,11 @@ struct SidebarItemRow<Item: SidebarItem>: View {
     // MARK: - Icon View
     
     @ViewBuilder private var iconView: some View {
-        if showIcon, let icon = item.icon {
+        if showIcon, let libraryItem = item as? LibrarySidebarItem,
+           libraryItem.filterType == .artists,
+           !libraryItem.filterName.isEmpty {
+            ArtistSidebarPhoto(artistName: libraryItem.filterName, isSelected: isSelected)
+        } else if showIcon, let icon = item.icon {
             Group {
                 if icon.hasPrefix("custom.") {
                     Image(icon)
