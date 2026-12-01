@@ -302,6 +302,10 @@ extension PetrichorApp {
             Button("Mover a la Papelera…") {
                 NotificationCenter.default.post(name: .moveTracksToTrash, object: nil)
             }
+            // ⌘⌫ is handled by TrackTrashKeyMonitor (and shown on this item
+            // via AppKit in installMenuKeyEquivalent). A SwiftUI
+            // .keyboardShortcut here would steal ⌘⌫ from Search / MetaTags
+            // and can also present a second confirmation on the same key.
         }
     }
 

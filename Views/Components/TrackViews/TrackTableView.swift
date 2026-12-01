@@ -142,6 +142,7 @@ struct TrackTableView: View {
             }
             .onChange(of: selection) { oldValue, newValue in
                 let selectedTracks = displayedTracks.filter { newValue.contains($0.id) }
+                TrackSelectionStore.shared.set(selectedTracks)
                 NotificationCenter.default.post(
                     name: .trackTableSelectionDidChange,
                     object: nil,

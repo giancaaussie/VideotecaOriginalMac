@@ -73,6 +73,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        TrackTrashKeyMonitor.shared.uninstall()
         VideotecaServerManager.shared.stopIfLaunched()
         GiancapaloozaServerManager.shared.stopIfLaunched()
         Logger.info("App is terminating...")
@@ -140,6 +141,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
         NSWindow.allowsAutomaticWindowTabbing = false
 
         MenuImageVisibility.install()
+        TrackTrashKeyMonitor.shared.install()
 
         // Remove unwanted menus
         DispatchQueue.main.async {

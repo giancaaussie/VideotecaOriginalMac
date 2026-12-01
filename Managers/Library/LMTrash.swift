@@ -19,12 +19,18 @@ extension LibraryManager {
         neoSupportURL.appendingPathComponent("videoteca_refresh.flag")
     }
 
+    /// Prevents ⌘⌫, the Tema menu, and the context menu from stacking two alerts.
+    @MainActor
+    private static var isPresentingTrashAlert = false
+
     /// Shows a native confirmation and, if accepted, moves the real files to Trash,
     /// removes them from the library, and records them for Videoteca Downloader.
     @MainActor
     func confirmAndTrashTracks(_ tracks: [Track]) {
         let unique = Self.uniqueTracks(tracks)
         guard !unique.isEmpty else { return }
+        guard !Self.isPresentingTrashAlert else { return }
+        Self.isPresentingTrashAlert = true
 
         let alert = NSAlert()
         if unique.count == 1, let track = unique.first {
@@ -40,9 +46,22 @@ extension LibraryManager {
             trashButton.hasDestructiveAction = true
         }
         alert.addButton(withTitle: "Cancelar")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
 
-        Task { await trashConfirmedTracks(unique) }
+        let finish: (NSApplication.ModalResponse) -> Void = { response in
+            Task { @MainActor in
+                Self.isPresentingTrashAlert = false
+                guard response == .alertFirstButtonReturn else { return }
+                await self.trashConfirmedTracks(unique)
+            }
+        }
+
+        // Prefer a window sheet so a second ⌘⌫ cannot open another dialog on top.
+        // Fall back to runModal when no window is available (very early launch).
+        if let parent = WindowManager.shared.mainWindow ?? NSApp.keyWindow ?? NSApp.mainWindow {
+            alert.beginSheetModal(for: parent, completionHandler: finish)
+        } else {
+            finish(alert.runModal())
+        }
     }
 
     @MainActor

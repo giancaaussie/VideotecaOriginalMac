@@ -56,6 +56,12 @@ struct TrackListView: View {
                     onSelect: {
                         selectedTrackID = identity
                         isFocused = true
+                        TrackSelectionStore.shared.set([track])
+                        NotificationCenter.default.post(
+                            name: .trackTableSelectionDidChange,
+                            object: nil,
+                            userInfo: ["tracks": [track]]
+                        )
                     },
                     onPlay: { handleDoubleTap(on: track) },
                     onToggleFavorite: { onToggleFavorite(track, isFavorite(track)) }
@@ -180,6 +186,14 @@ struct TrackListView: View {
         guard identity != selectedTrackID else { return }
         selectedTrackID = identity
         onKeyboardSelection(identity)
+        if let track = sortedTracks.first(where: { $0.listIdentity == identity }) {
+            TrackSelectionStore.shared.set([track])
+            NotificationCenter.default.post(
+                name: .trackTableSelectionDidChange,
+                object: nil,
+                userInfo: ["tracks": [track]]
+            )
+        }
     }
 
     private var selectedTrack: Track? {

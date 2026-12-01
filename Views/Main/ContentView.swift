@@ -681,13 +681,17 @@ extension View {
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: .trackTableSelectionDidChange)) { notification in
-                lastSelectedTracks.wrappedValue = notification.userInfo?["tracks"] as? [Track] ?? []
+                let tracks = notification.userInfo?["tracks"] as? [Track] ?? []
+                lastSelectedTracks.wrappedValue = tracks
+                TrackSelectionStore.shared.set(tracks)
             }
             .onReceive(NotificationCenter.default.publisher(for: .moveTracksToTrash)) { notification in
                 if let tracks = notification.userInfo?["tracks"] as? [Track], !tracks.isEmpty {
                     AppCoordinator.shared?.libraryManager.confirmAndTrashTracks(tracks)
                 } else if !lastSelectedTracks.wrappedValue.isEmpty {
                     AppCoordinator.shared?.libraryManager.confirmAndTrashTracks(lastSelectedTracks.wrappedValue)
+                } else if !TrackSelectionStore.shared.tracks.isEmpty {
+                    AppCoordinator.shared?.libraryManager.confirmAndTrashTracks(TrackSelectionStore.shared.tracks)
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: .editSelectedTrackMetadata)) { _ in
