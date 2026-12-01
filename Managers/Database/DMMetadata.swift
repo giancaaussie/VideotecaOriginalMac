@@ -426,11 +426,15 @@ extension DatabaseManager {
                 let sevenDaysAgo = Calendar.current.date(byAdding: .day, value: -7, to: Date()) ?? Date()
                 let imageNeverAttempted = Artist.Columns.imageUpdatedAt == nil
                 let bioNeverAttempted = Artist.Columns.bioUpdatedAt == nil
-                let onlineImage = ["musicbrainz", "tmdb", "deezer", "theaudiodb", "wikipedia"]
+                // Paparazzi-prone sources must be upgraded to Deezer / TheAudioDB / album art
+                // even when periodic refresh is off; curated sources only refresh periodically.
+                let paparazziImage = ["musicbrainz", "tmdb", "wikipedia", "wikimedia", "wikidata"]
                     .contains(Artist.Columns.imageSource)
-                let needsImage = periodicRefreshEnabled
-                    ? imageNeverAttempted || (onlineImage && Artist.Columns.imageUpdatedAt < sevenDaysAgo.databaseValue)
-                    : imageNeverAttempted
+                let curatedImage = ["deezer", "theaudiodb"]
+                    .contains(Artist.Columns.imageSource)
+                let needsImage = imageNeverAttempted || paparazziImage || (
+                    periodicRefreshEnabled && curatedImage && Artist.Columns.imageUpdatedAt < sevenDaysAgo.databaseValue
+                )
                 let needsBio = periodicRefreshEnabled
                     ? bioNeverAttempted || Artist.Columns.bioUpdatedAt < sevenDaysAgo.databaseValue
                     : bioNeverAttempted
@@ -458,11 +462,15 @@ extension DatabaseManager {
                     let imageSource: String? = row["image_source"]
                     let imageUpdatedAt: Date? = row["image_updated_at"]
                     let bioUpdatedAt: Date? = row["bio_updated_at"]
-                    let shouldFetchImage = imageUpdatedAt == nil || (
-                        periodicRefreshEnabled &&
-                        ["musicbrainz", "tmdb"].contains(imageSource) &&
-                        imageUpdatedAt.map { $0 < sevenDaysAgo } == true
-                    )
+                    let paparazziSources = ["musicbrainz", "tmdb", "wikipedia", "wikimedia", "wikidata"]
+                    let curatedSources = ["deezer", "theaudiodb"]
+                    let shouldFetchImage = imageUpdatedAt == nil
+                        || (imageSource.map { paparazziSources.contains($0) } == true)
+                        || (
+                            periodicRefreshEnabled
+                            && imageSource.map { curatedSources.contains($0) } == true
+                            && imageUpdatedAt.map { $0 < sevenDaysAgo } == true
+                        )
                     let shouldFetchBio = bioUpdatedAt == nil || (
                         periodicRefreshEnabled && bioUpdatedAt.map { $0 < sevenDaysAgo } == true
                     )

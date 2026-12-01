@@ -2,11 +2,12 @@
 //  ArtistBioManager.swift
 //  Petrichor
 //
-//  Handles fetching artist images (MusicBrainz/Wikidata, TMDB) and bios (Last.fm)
-//  from online sources and storing them in the database.
+//  Fetches artist portraits from curated music sources (Deezer, TheAudioDB)
+//  with a local album-art fallback, and bios from Last.fm, then stores them
+//  in the database. Paparazzi-prone sources (TMDB, Wikimedia, Wikipedia,
+//  Wikidata, MusicBrainz images) are not used for photos.
 //
 
-import CryptoKit
 import Foundation
 
 class ArtistBioManager {
@@ -19,20 +20,14 @@ class ArtistBioManager {
 
     // MARK: - Constants
 
-    private enum MusicBrainz {
-        static let searchURL = "https://musicbrainz.org/ws/2/artist/"
-        static let rateLimitDelay: TimeInterval = 1.1 // 1 req/sec with margin
+    private enum Deezer {
+        static let searchURL = "https://api.deezer.com/search/artist"
+        static let rateLimitDelay: TimeInterval = 0.25
     }
 
-    private enum Wikidata {
-        static let apiURL = "https://www.wikidata.org/w/api.php"
-        static let rateLimitDelay: TimeInterval = 0.5
-    }
-
-    private enum TMDB {
-        static let searchURL = "https://api.themoviedb.org/3/search/person"
-        static let imageBaseURL = "https://image.tmdb.org/t/p/w500"
-        static let rateLimitDelay: TimeInterval = 0.3 // ~40 req / 10s
+    private enum TheAudioDB {
+        static let searchURL = "https://www.theaudiodb.com/api/v1/json/2/search.php"
+        static let rateLimitDelay: TimeInterval = 0.4
     }
 
     private enum LastFM {
@@ -48,14 +43,9 @@ class ArtistBioManager {
     // MARK: - Properties
 
     private var fetchTask: Task<Void, Never>?
-    private var lastMusicBrainzRequest: Date?
-    private var lastWikimediaRequest: Date?
-    private var lastTMDBRequest: Date?
+    private var lastDeezerRequest: Date?
+    private var lastAudioDBRequest: Date?
     private var lastLastFMRequest: Date?
-
-    private var tmdbReadAccessToken: String? {
-        Bundle.main.object(forInfoDictionaryKey: "TMDB_READ_ACCESS_TOKEN") as? String
-    }
 
     private var lastfmApiKey: String? {
         Bundle.main.object(forInfoDictionaryKey: "LASTFM_API_KEY") as? String
@@ -261,18 +251,17 @@ class ArtistBioManager {
         }
     }
 
-    /// Search MusicBrainz/Wikidata and TMDB for all available artist images (used by image picker sheet)
+    /// Search curated music sources for artist portraits (used by the image picker sheet).
     func searchAllImages(for artistName: String) async -> [ImageResult] {
-        async let mbResults = (try? searchMusicBrainzImages(name: artistName)) ?? []
-        async let tmdbResults = (try? searchTMDBImages(name: artistName)) ?? []
         async let deezerResults = (try? searchDeezerImages(name: artistName)) ?? []
         async let audioDBResults = (try? searchAudioDBImages(name: artistName)) ?? []
-        async let wikipediaResults = (try? searchWikipediaImages(name: artistName)) ?? []
-        return await mbResults + tmdbResults + deezerResults + audioDBResults + wikipediaResults
+        return await deezerResults + audioDBResults
     }
 
     // MARK: - Private: Image Fetch
 
+    /// Curated portraits first: Deezer press photos, then TheAudioDB, then the
+    /// artist's own album art. No TMDB / Wikimedia / Wikipedia / MusicBrainz images.
     private func fetchArtistImage(
         name: String,
         artistId: Int64,
@@ -281,11 +270,8 @@ class ArtistBioManager {
         var hadTransientFailure = false
 
         let attempts: [(String, () async throws -> ImageResult?)] = [
-            ("MusicBrainz", { try await self.searchMusicBrainzImages(name: name, limit: 1).first }),
-            ("TMDB", { try await self.searchTMDBImages(name: name, limit: 1).first }),
-            ("Deezer", { try await self.searchDeezerImages(name: name, limit: 1).first }),
-            ("TheAudioDB", { try await self.searchAudioDBImages(name: name).first }),
-            ("Wikipedia", { try await self.searchWikipediaImages(name: name).first })
+            ("Deezer", { try await self.searchDeezerImages(name: name, limit: 5).first }),
+            ("TheAudioDB", { try await self.searchAudioDBImages(name: name).first })
         ]
 
         for (source, attempt) in attempts {
@@ -308,190 +294,15 @@ class ArtistBioManager {
         return hadTransientFailure ? .transientFailure : .missing
     }
 
-    // MARK: - MusicBrainz / Wikidata Search
-
-    private func searchMusicBrainzImages(name: String, limit: Int = 6) async throws -> [ImageResult] {
-        await waitForRateLimit(lastRequest: &lastMusicBrainzRequest, delay: MusicBrainz.rateLimitDelay)
-
-        guard var components = URLComponents(string: MusicBrainz.searchURL) else { return [] }
-        components.queryItems = [
-            URLQueryItem(name: "query", value: "artist:\"\(name)\""),
-            URLQueryItem(name: "fmt", value: "json"),
-            URLQueryItem(name: "limit", value: String(limit))
-        ]
-        guard let url = components.url else { return [] }
-
-        var request = URLRequest(url: url)
-        request.setValue(AppInfo.userAgent, forHTTPHeaderField: "User-Agent")
-
-        let (data, response) = try await AppInfo.urlSession.data(for: request)
-        guard let httpResponse = response as? HTTPURLResponse,
-              httpResponse.statusCode == 200,
-              let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let artists = json["artists"] as? [[String: Any]] else {
-            throw URLError(.badServerResponse)
-        }
-
-        var images: [ImageResult] = []
-        for artist in artists.prefix(limit) {
-            guard let mbid = artist["id"] as? String else { continue }
-
-            // For auto-fetch, only accept close name matches
-            if limit == 1, let resultName = artist["name"] as? String,
-               !isNameMatch(query: name, result: resultName) { continue }
-
-            // Look up the artist's relationships to find Wikidata link
-            if let imageResult = try await resolveImageViaMusicBrainz(
-                mbid: mbid,
-                artistName: artist["name"] as? String,
-                limit: limit
-            ) {
-                images.append(imageResult)
-            }
-        }
-        return images
-    }
-
-    /// Fetch artist relationships from MusicBrainz to find Wikidata URL, then resolve image
-    private func resolveImageViaMusicBrainz(mbid: String, artistName: String?, limit: Int) async throws -> ImageResult? {
-        await waitForRateLimit(lastRequest: &lastMusicBrainzRequest, delay: MusicBrainz.rateLimitDelay)
-
-        let lookupURLString = "\(MusicBrainz.searchURL)\(mbid)?inc=url-rels&fmt=json"
-        guard let lookupURL = URL(string: lookupURLString) else { return nil }
-
-        var request = URLRequest(url: lookupURL)
-        request.setValue(AppInfo.userAgent, forHTTPHeaderField: "User-Agent")
-
-        let (data, response) = try await AppInfo.urlSession.data(for: request)
-        guard let httpResponse = response as? HTTPURLResponse,
-              httpResponse.statusCode == 200,
-              let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let relations = json["relations"] as? [[String: Any]] else {
-            throw URLError(.badServerResponse)
-        }
-
-        for relation in relations {
-            guard let type = relation["type"] as? String, type == "wikidata",
-                  let urlInfo = relation["url"] as? [String: Any],
-                  let resource = urlInfo["resource"] as? String else { continue }
-
-            if let imageResult = try await resolveWikidataImage(
-                wikidataUrl: resource,
-                artistName: artistName,
-                limit: limit
-            ) {
-                return imageResult
-            }
-        }
-        return nil
-    }
-
-    /// Fetch P18 (image) property from Wikidata, then get a direct thumb URL from Commons API
-    private func resolveWikidataImage(wikidataUrl: String, artistName: String?, limit: Int) async throws -> ImageResult? {
-        // Extract QID from URL like "https://www.wikidata.org/wiki/Q2831"
-        guard let qid = wikidataUrl.split(separator: "/").last.map(String.init) else { return nil }
-
-        await waitForRateLimit(lastRequest: &lastWikimediaRequest, delay: Wikidata.rateLimitDelay)
-
-        guard var components = URLComponents(string: Wikidata.apiURL) else { return nil }
-        components.queryItems = [
-            URLQueryItem(name: "action", value: "wbgetclaims"),
-            URLQueryItem(name: "entity", value: qid),
-            URLQueryItem(name: "property", value: "P18"),
-            URLQueryItem(name: "format", value: "json")
-        ]
-        guard let url = components.url else { return nil }
-
-        var request = URLRequest(url: url)
-        request.setValue(AppInfo.userAgent, forHTTPHeaderField: "User-Agent")
-
-        let (data, response) = try await AppInfo.urlSession.data(for: request)
-        guard let httpResponse = response as? HTTPURLResponse,
-              httpResponse.statusCode == 200,
-              let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let claims = json["claims"] as? [String: Any],
-              let p18Claims = claims["P18"] as? [[String: Any]],
-              let firstClaim = p18Claims.first,
-              let mainsnak = firstClaim["mainsnak"] as? [String: Any],
-              let datavalue = mainsnak["datavalue"] as? [String: Any],
-              let filename = datavalue["value"] as? String else {
-            return nil
-        }
-
-        let imageUrl = commonsThumbUrl(filename: filename, width: 500)
-        guard let imageData = try await downloadImageData(from: imageUrl) else { return nil }
-        let label = limit == 1 ? "musicbrainz" : artistName.map { "musicbrainz – \($0)" } ?? "musicbrainz"
-        return ImageResult(imageData: imageData, imageUrl: imageUrl, source: label)
-    }
-
-    /// Construct a direct Wikimedia Commons thumbnail URL from a filename.
-    /// Uses the MD5-based path scheme: upload.wikimedia.org/wikipedia/commons/thumb/{a}/{ab}/{filename}/{width}px-{filename}
-    private func commonsThumbUrl(filename: String, width: Int) -> String {
-        let normalized = filename.replacingOccurrences(of: " ", with: "_")
-        let md5 = md5Hash(normalized)
-        let a = String(md5.prefix(1))
-        let ab = String(md5.prefix(2))
-        let encoded = normalized.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? normalized
-        return "https://upload.wikimedia.org/wikipedia/commons/thumb/\(a)/\(ab)/\(encoded)/\(width)px-\(encoded)"
-    }
-
-    private func md5Hash(_ string: String) -> String {
-        let digest = Insecure.MD5.hash(data: Data(string.utf8))
-        return digest.map { String(format: "%02x", $0) }.joined()
-    }
-
-    // MARK: - TMDB Search
-
-    private func searchTMDBImages(name: String, limit: Int = 6) async throws -> [ImageResult] {
-        guard let token = tmdbReadAccessToken, !token.isEmpty else { return [] }
-
-        if limit == 1 {
-            await waitForRateLimit(lastRequest: &lastTMDBRequest, delay: TMDB.rateLimitDelay)
-        }
-
-        guard var components = URLComponents(string: TMDB.searchURL) else { return [] }
-        components.queryItems = [URLQueryItem(name: "query", value: name)]
-        guard let url = components.url else { return [] }
-
-        var request = URLRequest(url: url)
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue(AppInfo.userAgent, forHTTPHeaderField: "User-Agent")
-
-        let (data, response) = try await AppInfo.urlSession.data(for: request)
-        guard let httpResponse = response as? HTTPURLResponse,
-              httpResponse.statusCode == 200,
-              let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let results = json["results"] as? [[String: Any]] else {
-            throw URLError(.badServerResponse)
-        }
-
-        var images: [ImageResult] = []
-        for result in results.prefix(limit) {
-            guard let profilePath = result["profile_path"] as? String else { continue }
-
-            if limit == 1, let resultName = result["name"] as? String,
-               !isNameMatch(query: name, result: resultName) { continue }
-
-            let imageUrlString = TMDB.imageBaseURL + profilePath
-            if let imageData = try await downloadImageData(from: imageUrlString) {
-                let label = limit == 1 ? "tmdb" : (result["name"] as? String).map { "tmdb – \($0)" } ?? "tmdb"
-                images.append(ImageResult(imageData: imageData, imageUrl: imageUrlString, source: label))
-            }
-        }
-        return images
-    }
-
     // MARK: - Deezer
 
-    private enum Deezer {
-        static let searchURL = "https://api.deezer.com/search/artist"
-    }
-
     private func searchDeezerImages(name: String, limit: Int = 3) async throws -> [ImageResult] {
+        await waitForRateLimit(lastRequest: &lastDeezerRequest, delay: Deezer.rateLimitDelay)
+
         guard var components = URLComponents(string: Deezer.searchURL) else { return [] }
         components.queryItems = [
             URLQueryItem(name: "q", value: name),
-            URLQueryItem(name: "limit", value: String(limit))
+            URLQueryItem(name: "limit", value: String(max(limit, 5)))
         ]
         guard let url = components.url else { return [] }
 
@@ -513,22 +324,28 @@ class ArtistBioManager {
     }
 
     private func deezerMatchScore(query: String, artist: [String: Any]) -> Int {
-        let result = (artist["name"] as? String)?.lowercased() ?? ""
-        let query = query.lowercased()
-        if result == query { return 3 }
-        if result.contains(query) || query.contains(result) { return 2 }
+        let result = (artist["name"] as? String) ?? ""
+        if normalizedArtistKey(result) == normalizedArtistKey(query) { return 3 }
         return 0
     }
 
-    /// Deezer's blank artist image is an empty hash between the slashes.
+    /// Deezer's blank silhouette uses an empty MD5 between the slashes
+    /// (`/images/artist//1000x1000-...`). The `-000000-80-0-0` suffix is present
+    /// on every Deezer image URL and must not be treated as a placeholder.
     private func isDeezerPlaceholder(_ url: String) -> Bool {
-        url.contains("images/artist//") || url.contains("000000-80-0-0")
+        if let range = url.range(of: "/images/artist/") {
+            let remainder = url[range.upperBound...]
+            if remainder.hasPrefix("/") { return true }
+        }
+        return url.contains("/images/artist//")
     }
 
     // MARK: - TheAudioDB
 
     private func searchAudioDBImages(name: String) async throws -> [ImageResult] {
-        guard var components = URLComponents(string: "https://www.theaudiodb.com/api/v1/json/2/search.php") else { return [] }
+        await waitForRateLimit(lastRequest: &lastAudioDBRequest, delay: TheAudioDB.rateLimitDelay)
+
+        guard var components = URLComponents(string: TheAudioDB.searchURL) else { return [] }
         components.queryItems = [URLQueryItem(name: "s", value: name)]
         guard let url = components.url else { return [] }
 
@@ -538,81 +355,12 @@ class ArtistBioManager {
         var images: [ImageResult] = []
         for artist in artists {
             guard let resultName = artist["strArtist"] as? String, isNameMatch(query: name, result: resultName) else { continue }
-            let picture = nonEmpty(artist["strArtistThumb"]) ?? nonEmpty(artist["strArtistWideThumb"])
+            let picture = nonEmpty(artist["strArtistThumb"]) ?? nonEmpty(artist["strArtistCutout"])
             guard let picture, let imageData = try await downloadImageData(from: picture) else { continue }
             images.append(ImageResult(imageData: imageData, imageUrl: picture, source: "theaudiodb"))
             break
         }
         return images
-    }
-
-    // MARK: - Wikipedia
-
-    private func searchWikipediaImages(name: String) async throws -> [ImageResult] {
-        for language in ["es", "en"] {
-            if let image = try await wikipediaImage(name: name, language: language) {
-                return [image]
-            }
-        }
-        return []
-    }
-
-    private func wikipediaImage(name: String, language: String) async throws -> ImageResult? {
-        if let summary = try await wikipediaSummary(title: name, language: language),
-           let image = try await imageFromWikipediaSummary(summary) {
-            return image
-        }
-
-        guard var search = URLComponents(string: "https://\(language).wikipedia.org/w/rest.php/v1/search/page") else { return nil }
-        search.queryItems = [
-            URLQueryItem(name: "q", value: name),
-            URLQueryItem(name: "limit", value: "3")
-        ]
-        guard let searchURL = search.url else { return nil }
-        let results = try await fetchJSONObject(from: searchURL)
-        let pages = results["pages"] as? [[String: Any]] ?? []
-        for page in pages {
-            guard let title = page["title"] as? String else { continue }
-            guard let summary = try await wikipediaSummary(title: title, language: language) else { continue }
-            if let image = try await imageFromWikipediaSummary(summary) {
-                return image
-            }
-        }
-        return nil
-    }
-
-    private func wikipediaSummary(title: String, language: String) async throws -> [String: Any]? {
-        let encoded = title.replacingOccurrences(of: " ", with: "_")
-            .addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? title
-        guard let url = URL(string: "https://\(language).wikipedia.org/api/rest_v1/page/summary/\(encoded)") else { return nil }
-        do {
-            return try await fetchJSONObject(from: url)
-        } catch let error as URLError where error.code == .badServerResponse {
-            return nil
-        }
-    }
-
-    private func imageFromWikipediaSummary(_ summary: [String: Any]) async throws -> ImageResult? {
-        if (summary["type"] as? String) == "disambiguation" { return nil }
-        let description = (summary["description"] as? String) ?? ""
-        let extract = (summary["extract"] as? String) ?? ""
-        guard isMusicianPage(description: description, extract: extract) else { return nil }
-
-        let original = (summary["originalimage"] as? [String: Any])?["source"] as? String
-        let thumb = (summary["thumbnail"] as? [String: Any])?["source"] as? String
-        guard let imageUrl = original ?? thumb else { return nil }
-        guard let imageData = try await downloadImageData(from: imageUrl) else { return nil }
-        return ImageResult(imageData: imageData, imageUrl: imageUrl, source: "wikipedia")
-    }
-
-    private func isMusicianPage(description: String, extract: String) -> Bool {
-        let text = (description + " " + extract).lowercased()
-        let hints = [
-            "musician", "band", "singer", "rapper", "composer", "dj", "duo", "musical",
-            "cantante", "banda", "músico", "musico", "grupo", "artista", "compositor",
-            "intérprete", "interprete", "rock", "pop"
-        ]
-        return hints.contains { text.contains($0) }
     }
 
     private func nonEmpty(_ value: Any?) -> String? {
@@ -741,12 +489,23 @@ class ArtistBioManager {
         return data.count >= Self.minimumImageSize ? data : nil
     }
 
-    /// Check if the API result name is a close match to the search query.
-    /// Accepts exact matches (case-insensitive) or when one name contains the other.
+    /// Exact match after folding case, diacritics, punctuation, and a leading "the".
+    /// Avoids "Pink" matching "Pink Floyd" or Deezer's related-artist suggestions.
     private func isNameMatch(query: String, result: String) -> Bool {
-        let q = query.lowercased()
-        let r = result.lowercased()
-        return q == r || q.contains(r) || r.contains(q)
+        normalizedArtistKey(query) == normalizedArtistKey(result)
+    }
+
+    private func normalizedArtistKey(_ name: String) -> String {
+        let folded = name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+            .lowercased()
+        let scalars = folded.unicodeScalars.map { CharacterSet.alphanumerics.contains($0) ? Character($0) : " " }
+        var key = String(scalars)
+            .split(whereSeparator: { $0.isWhitespace })
+            .joined(separator: " ")
+        if key.hasPrefix("the ") {
+            key = String(key.dropFirst(4))
+        }
+        return key
     }
 
     // MARK: - Rate Limiting
