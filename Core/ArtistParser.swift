@@ -8,7 +8,8 @@ enum ArtistParser {
     ]
 
     // Ambiguous separators - may be part of an artist name (e.g., "Mumford & Sons")
-    // Resolved via known-artist lookup when data is available.
+    // Resolved via known-artist lookup when data is available. `" & "` splits
+    // collaborations such as "Artist A & Artist B" unless the whole name is known.
     // Note: " / " must come before "/" so the longer match is preferred in tokenization.
     private static let ambiguousSeparators = [
         " & ", " and ", " x ", " X ", " vs. ", " vs ",
@@ -282,6 +283,10 @@ enum ArtistParser {
         unknownPlaceholder: String = "Unknown Artist",
         role: String?
     ) -> [String] {
+        // "A&B", "A &B", and the fullwidth ampersand all become the `" & "` separator
+        // the rest of the parser already splits, while a known name such as
+        // "Mumford & Sons" still survives the lookup.
+        let artistString = normalizedAmpersandSeparators(artistString)
         let lookup = currentLookup(for: role)
         let cacheKey = "\(artistString)|\(unknownPlaceholder)|\(lookup.source.rawValue)|\(role ?? "")|\(lookup.generation)"
 
@@ -439,6 +444,18 @@ enum ArtistParser {
     }
 
     // MARK: - Shared Helpers
+
+    /// Turns every ampersand into the spaced `" & "` separator, dropping empty sides.
+    private static func normalizedAmpersandSeparators(_ string: String) -> String {
+        guard string.contains("&") || string.contains("＆") else { return string }
+        let unified = string.replacingOccurrences(of: "＆", with: "&")
+        let parts = unified.components(separatedBy: "&").map {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        guard parts.count > 1 else { return unified }
+        let joined = parts.filter { !$0.isEmpty }.joined(separator: " & ")
+        return joined.isEmpty ? unified : joined
+    }
 
     /// Checks if the string contains any separator from the given list
     private static func containsAnySeparator(_ string: String, in separators: [String]) -> Bool {

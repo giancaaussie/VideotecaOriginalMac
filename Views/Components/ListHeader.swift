@@ -128,12 +128,12 @@ struct DetailBackButton: View {
                     .frame(width: 28, height: 28)
                     .background(
                         RoundedRectangle(cornerRadius: 6)
-                            .fill(isHovered ? Color(NSColor.controlAccentColor).opacity(0.15) : Color.clear)
+                            .fill(isHovered ? AppAccent.color.opacity(0.15) : Color.clear)
                     )
                     .overlay(
                         RoundedRectangle(cornerRadius: 6)
                             .strokeBorder(
-                                isHovered ? Color(NSColor.controlAccentColor).opacity(0.3) : Color.clear,
+                                isHovered ? AppAccent.color.opacity(0.3) : Color.clear,
                                 lineWidth: 1
                             )
                     )

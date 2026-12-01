@@ -97,7 +97,7 @@ enum Icons {
 
 enum About {
     static let bundleIdentifier = "org.Petrichor"
-    static let appTitle = "Petrichor"
+    static let appTitle = "Videoteca"
     static let appSubtitle = "An offline macOS music player"
     static let appWebsite = "https://petrichor.page"
     static let appFAQ = "https://petrichor.page/faq/"

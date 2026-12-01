@@ -9,6 +9,18 @@ enum LibraryFilterType: String, CaseIterable {
     case decades = "Decades"
     case years = "Years"
 
+    /// Types listed in the Library tab's left sidebar.
+    /// Genres has its own top-level tab. Album Artists and Composers stay in the
+    /// database and in pinned Home rows, but are not browse targets.
+    static let librarySidebarCases: [LibraryFilterType] = [.artists, .albums, .decades, .years]
+
+    /// Library sidebar types plus Genres, which opens from the top navigation bar.
+    static var browseMenuCases: [LibraryFilterType] { librarySidebarCases + [.genres] }
+
+    var isShownInLibrarySidebar: Bool {
+        Self.librarySidebarCases.contains(self)
+    }
+
     // MARK: - Computed Props
 
     var databaseColumn: String {

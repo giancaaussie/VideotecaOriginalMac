@@ -68,7 +68,6 @@ struct ContentView: View {
 
     // Sidebar selection state (owned here, passed as bindings to sidebars + content views)
     @State private var selectedHomeSidebarItem: HomeSidebarItem?
-    @State private var selectedPlaylist: Playlist?
     @State private var selectedFolderNode: FolderNode?
     @AppStorage("librarySelectedFilterType")
     private var libraryFilterType: LibraryFilterType = .artists
@@ -77,6 +76,14 @@ struct ContentView: View {
     @State private var libraryFilteredItems: [LibraryFilterItem] = []
     @State private var libraryCachedTracks: [Track] = []
     @State private var librarySelectedSidebarItem: LibrarySidebarItem?
+
+    @State private var genreFilterType: LibraryFilterType = .genres
+    @State private var genreFilterItem: LibraryFilterItem?
+    @State private var genrePendingSelection: LibraryFilterRequest?
+    @State private var genreFilteredItems: [LibraryFilterItem] = []
+    @State private var genreCachedTracks: [Track] = []
+    @State private var genreSelectedSidebarItem: LibrarySidebarItem?
+    @State private var genrePendingFilter: LibraryFilterRequest?
     
     @ObservedObject private var notificationManager = NotificationManager.shared
 
@@ -141,6 +148,7 @@ struct ContentView: View {
             showingSettings: $showingSettings,
             selectedTab: $selectedTab,
             pendingLibraryFilter: $pendingLibraryFilter,
+            genrePendingFilter: $genrePendingFilter,
             selectedHomeSidebarItem: $selectedHomeSidebarItem,
             showTrackDetail: showTrackDetail
         )
@@ -304,8 +312,18 @@ struct ContentView: View {
                 }
             }
 
-            if selectedTab == .playlists {
-                PlaylistSidebarView(selectedPlaylist: $selectedPlaylist)
+            if selectedTab == .genres {
+                if libraryManager.hasLocalMusic {
+                    LibrarySidebarView(
+                        selectedFilterType: $genreFilterType,
+                        selectedFilterItem: $genreFilterItem,
+                        pendingSelection: $genrePendingSelection,
+                        filteredItems: $genreFilteredItems,
+                        selectedSidebarItem: $genreSelectedSidebarItem
+                    )
+                } else {
+                    emptyLocalLibrarySidebar(title: String(localized: "Genres"))
+                }
             }
 
             if selectedTab == .folders {
@@ -354,8 +372,17 @@ struct ContentView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
 
-            if selectedTab == .playlists {
-                PlaylistsView(selectedPlaylist: $selectedPlaylist)
+            if selectedTab == .genres {
+                LibraryView(
+                    selectedFilterType: $genreFilterType,
+                    selectedFilterItem: $genreFilterItem,
+                    pendingSelection: $genrePendingSelection,
+                    cachedFilteredTracks: $genreCachedTracks,
+                    filteredItems: $genreFilteredItems,
+                    selectedSidebarItem: $genreSelectedSidebarItem,
+                    pendingFilter: $genrePendingFilter,
+                    embedsItemSidebar: false
+                )
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
 
@@ -404,6 +431,12 @@ struct ContentView: View {
     // MARK: - Event Handlers
 
     private func handleOnAppear() {
+        if !libraryFilterType.isShownInLibrarySidebar {
+            libraryFilterType = .artists
+            libraryFilterItem = nil
+            librarySelectedSidebarItem = nil
+            libraryPendingSelection = nil
+        }
         wasInitialLibraryScan = libraryManager.isInitialOnboardingScan
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
             NSApp.keyWindow?.makeFirstResponder(nil)
@@ -544,9 +577,8 @@ private extension ContentView {
                 .frame(width: 280)
                 .disabled(!libraryManager.hasLocalMusic)
 
-                AirPlayRoutePicker()
+                VideotecaButton()
                     .frame(width: 22, height: 22)
-                    .help("AirPlay")
             }
         }
     }
@@ -581,9 +613,8 @@ private extension ContentView {
         }
 
         ToolbarItem(placement: .confirmationAction) {
-            AirPlayRoutePicker()
+            VideotecaButton()
                 .frame(width: 22, height: 22)
-                .help("AirPlay")
         }
         .sharedBackgroundVisibility(.hidden)
     }
@@ -595,6 +626,7 @@ extension View {
         showingSettings: Binding<Bool>,
         selectedTab: Binding<Sections>,
         pendingLibraryFilter: Binding<LibraryFilterRequest?>,
+        genrePendingFilter: Binding<LibraryFilterRequest?>,
         selectedHomeSidebarItem: Binding<HomeSidebarItem?>,
         showTrackDetail: @escaping (Track) -> Void
     ) -> some View {
@@ -605,13 +637,21 @@ extension View {
             .onReceive(NotificationCenter.default.publisher(for: .goToLibraryFilter)) { notification in
                 if let filterType = notification.userInfo?["filterType"] as? LibraryFilterType,
                    let filterValue = notification.userInfo?["filterValue"] as? String {
+                    let request = LibraryFilterRequest(
+                        filterType: filterType,
+                        value: filterValue,
+                        albumId: notification.userInfo?["albumId"] as? Int64
+                    )
                     withAnimation(.easeInOut(duration: AnimationDuration.standardDuration)) {
-                        selectedTab.wrappedValue = .library
-                        pendingLibraryFilter.wrappedValue = LibraryFilterRequest(
-                            filterType: filterType,
-                            value: filterValue,
-                            albumId: notification.userInfo?["albumId"] as? Int64
-                        )
+                        if filterType == .genres {
+                            selectedTab.wrappedValue = .genres
+                            genrePendingFilter.wrappedValue = request
+                        } else if filterType.isShownInLibrarySidebar {
+                            selectedTab.wrappedValue = .library
+                            pendingLibraryFilter.wrappedValue = request
+                        } else {
+                            selectedTab.wrappedValue = .library
+                        }
                     }
                 }
             }
@@ -633,21 +673,14 @@ extension View {
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: .navigateToPlaylists)) { notification in
+                // Playlists stay in the database and on Home pins. The top tab is Genres,
+                // so a newly saved playlist is selected only if a playlist sidebar is listening.
                 if let playlistID = notification.userInfo?["playlistID"] as? UUID {
-                    // Only animate tab switch if not already on playlists
-                    if selectedTab.wrappedValue != .playlists {
-                        withAnimation(.easeInOut(duration: AnimationDuration.standardDuration)) {
-                            selectedTab.wrappedValue = .playlists
-                        }
-                    }
-                    // Select the playlist in the sidebar
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                        NotificationCenter.default.post(
-                            name: .selectPlaylist,
-                            object: nil,
-                            userInfo: ["playlistID": playlistID]
-                        )
-                    }
+                    NotificationCenter.default.post(
+                        name: .selectPlaylist,
+                        object: nil,
+                        userInfo: ["playlistID": playlistID]
+                    )
                 }
             }
     }

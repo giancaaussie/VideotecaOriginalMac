@@ -130,7 +130,7 @@ extension PetrichorApp {
                 object: nil
             )
         } label: {
-            Text("About Petrichor")
+            Text("About Videoteca")
         }
     }
     
@@ -154,8 +154,8 @@ extension PetrichorApp {
         } label: {
             Text("Check for Updates...")
         }
-        // Dev builds don't run the updater, so leave the item visible but inert
-        .disabled(!AppInfo.isProductionBuild)
+        // This Videoteca build does not take upstream Petrichor updates.
+        .disabled(true)
     }
     
     // MARK: - File Menu Commands
@@ -571,7 +571,7 @@ extension PetrichorApp {
                 NSWorkspace.shared.open(url)
             }
         } label: {
-            Text("Petrichor User Guide")
+            Text("Videoteca User Guide")
         }
         .keyboardShortcut("?", modifiers: .command)
     }

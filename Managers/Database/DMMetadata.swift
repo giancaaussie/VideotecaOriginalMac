@@ -253,6 +253,31 @@ extension DatabaseManager {
 
     // MARK: - Artist Info Updates
 
+    /// Cover art from one of the artist's albums, used when no photo source has a picture.
+    func representativeAlbumArtwork(forArtistId artistId: Int64) -> Data? {
+        do {
+            return try dbQueue.read { db in
+                try Data.fetchOne(
+                    db,
+                    sql: """
+                    SELECT albums.artwork_data
+                    FROM albums
+                    JOIN tracks ON tracks.album_id = albums.id
+                    JOIN track_artists ON track_artists.track_id = tracks.id
+                    WHERE track_artists.artist_id = ?
+                      AND albums.artwork_data IS NOT NULL
+                    ORDER BY albums.total_tracks DESC
+                    LIMIT 1
+                    """,
+                    arguments: [artistId]
+                )
+            }
+        } catch {
+            Logger.error("Failed to read album artwork for artist \(artistId): \(error)")
+            return nil
+        }
+    }
+
     func getArtistImage(artistId: Int64) async throws -> (data: Data?, url: String?, source: String?) {
         try await dbQueue.read { db in
             guard let artist = try Artist.fetchOne(db, key: artistId) else {
@@ -397,7 +422,8 @@ extension DatabaseManager {
                 let sevenDaysAgo = Calendar.current.date(byAdding: .day, value: -7, to: Date()) ?? Date()
                 let imageNeverAttempted = Artist.Columns.imageUpdatedAt == nil
                 let bioNeverAttempted = Artist.Columns.bioUpdatedAt == nil
-                let onlineImage = ["musicbrainz", "tmdb"].contains(Artist.Columns.imageSource)
+                let onlineImage = ["musicbrainz", "tmdb", "deezer", "theaudiodb", "wikipedia"]
+                    .contains(Artist.Columns.imageSource)
                 let needsImage = periodicRefreshEnabled
                     ? imageNeverAttempted || (onlineImage && Artist.Columns.imageUpdatedAt < sevenDaysAgo.databaseValue)
                     : imageNeverAttempted

@@ -31,6 +31,9 @@ struct LibraryView: View {
     @State private var lastFilterUpdateAt: Date = .distantPast
     @State private var sortContext: LibraryTrackSortContext?
     @Binding var pendingFilter: LibraryFilterRequest?
+    /// The Library tab embeds its own item list. The Genres tab supplies that list
+    /// from the window sidebar, so only the track pane is shown here.
+    var embedsItemSidebar: Bool = true
 
     var body: some View {
         if !libraryManager.hasLocalMusic {
@@ -100,7 +103,8 @@ struct LibraryView: View {
         cachedFilteredTracks: Binding<[Track]>,
         filteredItems: Binding<[LibraryFilterItem]>,
         selectedSidebarItem: Binding<LibrarySidebarItem?>,
-        pendingFilter: Binding<LibraryFilterRequest?> = .constant(nil)
+        pendingFilter: Binding<LibraryFilterRequest?> = .constant(nil),
+        embedsItemSidebar: Bool = true
     ) {
         self._selectedFilterType = selectedFilterType
         self._selectedFilterItem = selectedFilterItem
@@ -109,26 +113,31 @@ struct LibraryView: View {
         self._filteredItems = filteredItems
         self._selectedSidebarItem = selectedSidebarItem
         self._pendingFilter = pendingFilter
+        self.embedsItemSidebar = embedsItemSidebar
     }
 
     // MARK: - Library Content
 
-    private var libraryContent: some View {
-        PersistentSplitView(
-            left: {
-                LibrarySidebarView(
-                    selectedFilterType: $selectedFilterType,
-                    selectedFilterItem: $selectedFilterItem,
-                    pendingSelection: $pendingSelection,
-                    filteredItems: $filteredItems,
-                    selectedSidebarItem: $selectedSidebarItem
-                )
-            },
-            main: {
-                tracksListView
-            },
-            leftStorageKey: "libraryItemsSplitPosition"
-        )
+    @ViewBuilder private var libraryContent: some View {
+        if embedsItemSidebar {
+            PersistentSplitView(
+                left: {
+                    LibrarySidebarView(
+                        selectedFilterType: $selectedFilterType,
+                        selectedFilterItem: $selectedFilterItem,
+                        pendingSelection: $pendingSelection,
+                        filteredItems: $filteredItems,
+                        selectedSidebarItem: $selectedSidebarItem
+                    )
+                },
+                main: {
+                    tracksListView
+                },
+                leftStorageKey: "libraryItemsSplitPosition"
+            )
+        } else {
+            tracksListView
+        }
     }
 
     // MARK: - Tracks List View

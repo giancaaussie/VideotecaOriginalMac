@@ -50,7 +50,7 @@ final class NativePlayerProgressView: NSView {
     private let fillLayer = CALayer()
     private let thumbLayer = CALayer()
 
-    private var accent = NSColor.controlAccentColor
+    private var accent = AppAccent.nsColor
     private var neutral = NSColor.secondaryLabelColor
     private var scale: CGFloat = 1
     private var compact = false

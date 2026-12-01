@@ -6,7 +6,7 @@
     <key>CFBundleDevelopmentRegion</key>
     <string>en</string>
     <key>CFBundleDisplayName</key>
-    <string>$(PRODUCT_NAME)</string>
+    <string>Videoteca</string>
     <key>CFBundleExecutable</key>
     <string>$(EXECUTABLE_NAME)</string>
     <key>CFBundleIconFile</key>
@@ -18,7 +18,7 @@
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
-    <string>$(PRODUCT_NAME)</string>
+    <string>Videoteca</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
@@ -49,22 +49,22 @@
     <key>NSSupportsAutomaticGraphicsSwitching</key>
     <true/>
 
-    <!-- User-supplied artwork URLs may be HTTP on hosts that cannot be enumerated. -->
+    <!-- Artwork URLs may be HTTP, and Videoteca loads its local visor at 127.0.0.1. -->
     <key>NSAppTransportSecurity</key>
     <dict>
         <key>NSAllowsArbitraryLoads</key>
+        <true/>
+        <key>NSAllowsLocalNetworking</key>
         <true/>
     </dict>
 
     <!-- Sparkle Configuration -->
     <key>SUPublicEDKey</key>
     <string>YPobXg0pi8vxrnsOk3ApMu2QF46GSFW68vwXjzuNEz4=</string>
-    <key>SUFeedURL</key>
-    <string>https://kushalpandya.github.io/Petrichor/appcast.xml</string>
     <key>SUEnableAutomaticChecks</key>
-    <true/>
+    <false/>
     <key>SUEnableInstallerLauncherService</key>
-    <true/>
+    <false/>
     
     <!--  Last.fm Scrobble  -->
     <key>LASTFM_API_KEY</key>

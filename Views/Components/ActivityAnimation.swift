@@ -140,7 +140,7 @@ private extension ActivityAnimationRepresentable {
         )
         
         progressLayer.path = path.cgPath
-        progressLayer.strokeColor = NSColor.controlAccentColor.cgColor
+        progressLayer.strokeColor = AppAccent.nsColor.cgColor
         progressLayer.fillColor = NSColor.clear.cgColor
         progressLayer.lineWidth = size.lineWidth
         progressLayer.lineCap = .round
@@ -151,8 +151,8 @@ private extension ActivityAnimationRepresentable {
             let gradientLayer = CAGradientLayer()
             gradientLayer.frame = progressLayer.bounds
             gradientLayer.colors = [
-                NSColor.controlAccentColor.cgColor,
-                NSColor.controlAccentColor.withAlphaComponent(0.5).cgColor
+                AppAccent.nsColor.cgColor,
+                AppAccent.nsColor.withAlphaComponent(0.5).cgColor
             ]
             gradientLayer.startPoint = CGPoint(x: 0, y: 0.5)
             gradientLayer.endPoint = CGPoint(x: 1, y: 0.5)
@@ -181,7 +181,7 @@ private extension ActivityAnimationRepresentable {
         if size.useSystemIcon {
             if let sfImage = NSImage(systemSymbolName: Icons.musicNote, accessibilityDescription: nil) {
                 let config = NSImage.SymbolConfiguration(pointSize: iconSize, weight: .bold)
-                    .applying(.init(hierarchicalColor: NSColor.controlAccentColor))
+                    .applying(.init(hierarchicalColor: AppAccent.nsColor))
                 
                 if let configuredImage = sfImage.withSymbolConfiguration(config) {
                     iconLayer.contents = configuredImage
@@ -197,7 +197,7 @@ private extension ActivityAnimationRepresentable {
                 
                 // Draw with accent color
                 NSGraphicsContext.current?.imageInterpolation = .high
-                NSColor.controlAccentColor.set()
+                AppAccent.nsColor.set()
                 
                 // Draw the image
                 let rect = NSRect(x: 0, y: 0, width: iconSize, height: iconSize)

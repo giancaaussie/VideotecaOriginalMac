@@ -160,7 +160,7 @@ class ArtistBioManager {
                 // Fetch image and bio, then write once
                 Logger.info("Fetching info for '\(artist.name)' (image: \(artist.needsImage), bio: \(artist.needsBio))")
                 let imageOutcome: FetchOutcome<ImageResult> = artist.needsImage
-                    ? await self.fetchArtistImage(name: artist.name)
+                    ? await self.fetchArtistImage(name: artist.name, artistId: artist.id, databaseManager: databaseManager)
                     : .notRequested
                 let bioOutcome: FetchOutcome<String> = artist.needsBio
                     ? await self.fetchArtistBio(name: artist.name)
@@ -265,32 +265,44 @@ class ArtistBioManager {
     func searchAllImages(for artistName: String) async -> [ImageResult] {
         async let mbResults = (try? searchMusicBrainzImages(name: artistName)) ?? []
         async let tmdbResults = (try? searchTMDBImages(name: artistName)) ?? []
-        return await mbResults + tmdbResults
+        async let deezerResults = (try? searchDeezerImages(name: artistName)) ?? []
+        async let audioDBResults = (try? searchAudioDBImages(name: artistName)) ?? []
+        async let wikipediaResults = (try? searchWikipediaImages(name: artistName)) ?? []
+        return await mbResults + tmdbResults + deezerResults + audioDBResults + wikipediaResults
     }
 
     // MARK: - Private: Image Fetch
 
-    private func fetchArtistImage(name: String) async -> FetchOutcome<ImageResult> {
+    private func fetchArtistImage(
+        name: String,
+        artistId: Int64,
+        databaseManager: DatabaseManager
+    ) async -> FetchOutcome<ImageResult> {
         var hadTransientFailure = false
 
-        do {
-            if let result = try await searchMusicBrainzImages(name: name, limit: 1).first {
-                return .found(result)
+        let attempts: [(String, () async throws -> ImageResult?)] = [
+            ("MusicBrainz", { try await self.searchMusicBrainzImages(name: name, limit: 1).first }),
+            ("TMDB", { try await self.searchTMDBImages(name: name, limit: 1).first }),
+            ("Deezer", { try await self.searchDeezerImages(name: name, limit: 1).first }),
+            ("TheAudioDB", { try await self.searchAudioDBImages(name: name).first }),
+            ("Wikipedia", { try await self.searchWikipediaImages(name: name).first })
+        ]
+
+        for (source, attempt) in attempts {
+            if Task.isCancelled { return .transientFailure }
+            do {
+                if let result = try await attempt() {
+                    return .found(result)
+                }
+            } catch {
+                if isCancellation(error) { return .transientFailure }
+                hadTransientFailure = true
+                Logger.error("\(source) error for '\(name)': \(error.localizedDescription)")
             }
-        } catch {
-            if isCancellation(error) { return .transientFailure }
-            hadTransientFailure = true
-            Logger.error("MusicBrainz error for '\(name)': \(error.localizedDescription)")
         }
 
-        do {
-            if let result = try await searchTMDBImages(name: name, limit: 1).first {
-                return .found(result)
-            }
-        } catch {
-            if isCancellation(error) { return .transientFailure }
-            hadTransientFailure = true
-            Logger.error("TMDB error for '\(name)': \(error.localizedDescription)")
+        if let artwork = databaseManager.representativeAlbumArtwork(forArtistId: artistId), !artwork.isEmpty {
+            return .found(ImageResult(imageData: artwork, imageUrl: "library://album", source: "library"))
         }
 
         return hadTransientFailure ? .transientFailure : .missing
@@ -467,6 +479,157 @@ class ArtistBioManager {
             }
         }
         return images
+    }
+
+    // MARK: - Deezer
+
+    private enum Deezer {
+        static let searchURL = "https://api.deezer.com/search/artist"
+    }
+
+    private func searchDeezerImages(name: String, limit: Int = 3) async throws -> [ImageResult] {
+        guard var components = URLComponents(string: Deezer.searchURL) else { return [] }
+        components.queryItems = [
+            URLQueryItem(name: "q", value: name),
+            URLQueryItem(name: "limit", value: String(limit))
+        ]
+        guard let url = components.url else { return [] }
+
+        let json = try await fetchJSONObject(from: url)
+        let artists = json["data"] as? [[String: Any]] ?? []
+        let ranked = artists.sorted { deezerMatchScore(query: name, artist: $0) > deezerMatchScore(query: name, artist: $1) }
+
+        var images: [ImageResult] = []
+        for artist in ranked {
+            guard let resultName = artist["name"] as? String, isNameMatch(query: name, result: resultName) else { continue }
+            let picture = (artist["picture_xl"] as? String) ?? (artist["picture_big"] as? String)
+            guard let picture, !isDeezerPlaceholder(picture) else { continue }
+            if let imageData = try await downloadImageData(from: picture) {
+                images.append(ImageResult(imageData: imageData, imageUrl: picture, source: "deezer"))
+                if images.count == limit { break }
+            }
+        }
+        return images
+    }
+
+    private func deezerMatchScore(query: String, artist: [String: Any]) -> Int {
+        let result = (artist["name"] as? String)?.lowercased() ?? ""
+        let query = query.lowercased()
+        if result == query { return 3 }
+        if result.contains(query) || query.contains(result) { return 2 }
+        return 0
+    }
+
+    /// Deezer's blank artist image is an empty hash between the slashes.
+    private func isDeezerPlaceholder(_ url: String) -> Bool {
+        url.contains("images/artist//") || url.contains("000000-80-0-0")
+    }
+
+    // MARK: - TheAudioDB
+
+    private func searchAudioDBImages(name: String) async throws -> [ImageResult] {
+        guard var components = URLComponents(string: "https://www.theaudiodb.com/api/v1/json/2/search.php") else { return [] }
+        components.queryItems = [URLQueryItem(name: "s", value: name)]
+        guard let url = components.url else { return [] }
+
+        let json = try await fetchJSONObject(from: url)
+        guard let artists = json["artists"] as? [[String: Any]] else { return [] }
+
+        var images: [ImageResult] = []
+        for artist in artists {
+            guard let resultName = artist["strArtist"] as? String, isNameMatch(query: name, result: resultName) else { continue }
+            let picture = nonEmpty(artist["strArtistThumb"]) ?? nonEmpty(artist["strArtistWideThumb"])
+            guard let picture, let imageData = try await downloadImageData(from: picture) else { continue }
+            images.append(ImageResult(imageData: imageData, imageUrl: picture, source: "theaudiodb"))
+            break
+        }
+        return images
+    }
+
+    // MARK: - Wikipedia
+
+    private func searchWikipediaImages(name: String) async throws -> [ImageResult] {
+        for language in ["es", "en"] {
+            if let image = try await wikipediaImage(name: name, language: language) {
+                return [image]
+            }
+        }
+        return []
+    }
+
+    private func wikipediaImage(name: String, language: String) async throws -> ImageResult? {
+        if let summary = try await wikipediaSummary(title: name, language: language),
+           let image = try await imageFromWikipediaSummary(summary) {
+            return image
+        }
+
+        guard var search = URLComponents(string: "https://\(language).wikipedia.org/w/rest.php/v1/search/page") else { return nil }
+        search.queryItems = [
+            URLQueryItem(name: "q", value: name),
+            URLQueryItem(name: "limit", value: "3")
+        ]
+        guard let searchURL = search.url else { return nil }
+        let results = try await fetchJSONObject(from: searchURL)
+        let pages = results["pages"] as? [[String: Any]] ?? []
+        for page in pages {
+            guard let title = page["title"] as? String else { continue }
+            guard let summary = try await wikipediaSummary(title: title, language: language) else { continue }
+            if let image = try await imageFromWikipediaSummary(summary) {
+                return image
+            }
+        }
+        return nil
+    }
+
+    private func wikipediaSummary(title: String, language: String) async throws -> [String: Any]? {
+        let encoded = title.replacingOccurrences(of: " ", with: "_")
+            .addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? title
+        guard let url = URL(string: "https://\(language).wikipedia.org/api/rest_v1/page/summary/\(encoded)") else { return nil }
+        do {
+            return try await fetchJSONObject(from: url)
+        } catch let error as URLError where error.code == .badServerResponse {
+            return nil
+        }
+    }
+
+    private func imageFromWikipediaSummary(_ summary: [String: Any]) async throws -> ImageResult? {
+        if (summary["type"] as? String) == "disambiguation" { return nil }
+        let description = (summary["description"] as? String) ?? ""
+        let extract = (summary["extract"] as? String) ?? ""
+        guard isMusicianPage(description: description, extract: extract) else { return nil }
+
+        let original = (summary["originalimage"] as? [String: Any])?["source"] as? String
+        let thumb = (summary["thumbnail"] as? [String: Any])?["source"] as? String
+        guard let imageUrl = original ?? thumb else { return nil }
+        guard let imageData = try await downloadImageData(from: imageUrl) else { return nil }
+        return ImageResult(imageData: imageData, imageUrl: imageUrl, source: "wikipedia")
+    }
+
+    private func isMusicianPage(description: String, extract: String) -> Bool {
+        let text = (description + " " + extract).lowercased()
+        let hints = [
+            "musician", "band", "singer", "rapper", "composer", "dj", "duo", "musical",
+            "cantante", "banda", "músico", "musico", "grupo", "artista", "compositor",
+            "intérprete", "interprete", "rock", "pop"
+        ]
+        return hints.contains { text.contains($0) }
+    }
+
+    private func nonEmpty(_ value: Any?) -> String? {
+        guard let string = value as? String, !string.isEmpty else { return nil }
+        return string
+    }
+
+    private func fetchJSONObject(from url: URL) async throws -> [String: Any] {
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 8
+        request.setValue(AppInfo.userAgent, forHTTPHeaderField: "User-Agent")
+        let (data, response) = try await AppInfo.urlSession.data(for: request)
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200,
+              let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw URLError(.badServerResponse)
+        }
+        return json
     }
 
     // MARK: - Last.fm Bio

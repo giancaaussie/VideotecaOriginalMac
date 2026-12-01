@@ -468,7 +468,7 @@ struct PlayerView: View {
 
     private var volumeAccent: Color {
         playbackManager.nowPlayingSource == nil
-            ? Color(nsColor: .controlAccentColor)
+            ? AppAccent.color
             : controlAccent
     }
 

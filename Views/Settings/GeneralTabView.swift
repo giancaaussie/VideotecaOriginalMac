@@ -30,7 +30,7 @@ struct GeneralTabView: View {
     private var hideDuplicateTracks: Bool = true
     
     @AppStorage("automaticUpdatesEnabled")
-    private var automaticUpdatesEnabled = true
+    private var automaticUpdatesEnabled = false
 
     var body: some View {
         Form {

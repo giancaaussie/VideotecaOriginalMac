@@ -7,7 +7,7 @@ struct LibraryTypeSidebarView: View {
 
     @State private var selectedItem: LibraryTypeSidebarItem?
 
-    private let items = LibraryFilterType.allCases.map(LibraryTypeSidebarItem.init)
+    private let items = LibraryFilterType.librarySidebarCases.map(LibraryTypeSidebarItem.init)
 
     var body: some View {
         VStack(spacing: 0) {

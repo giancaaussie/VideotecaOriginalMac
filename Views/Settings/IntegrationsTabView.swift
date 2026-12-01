@@ -14,7 +14,7 @@ struct IntegrationsTabView: View {
     private var onlineLyricsEnabled: Bool = false
 
     @AppStorage("artistInfoFetchEnabled")
-    private var artistInfoFetchEnabled: Bool = false
+    private var artistInfoFetchEnabled: Bool = true
 
     @AppStorage("artistInfoPeriodicRefreshEnabled")
     private var artistInfoPeriodicRefreshEnabled: Bool = false
@@ -137,7 +137,7 @@ struct IntegrationsTabView: View {
                     }
                     .buttonStyle(.plain)
                     .popover(isPresented: $showLoveSyncInfo, arrowEdge: .trailing) {
-                        Text("Tracks you favorite in Petrichor will be loved on Last.fm. Loved tracks on Last.fm won't sync back to Petrichor.")
+                        Text("Tracks you favorite in Videoteca will be loved on Last.fm. Loved tracks on Last.fm won't sync back to Videoteca.")
                             .font(.system(size: 12))
                             .padding(10)
                             .frame(width: 220)

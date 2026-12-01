@@ -132,7 +132,7 @@ struct NoMusicEmptyStateView: View {
                 .symbolEffect(.pulse, options: .repeating.speed(0.5))
 
             VStack(spacing: 12) {
-                Text("Welcome to Petrichor")
+                Text("Welcome to Videoteca")
                     .font(context.titleFont)
                     .fontWeight(.semibold)
 

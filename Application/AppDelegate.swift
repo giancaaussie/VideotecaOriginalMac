@@ -73,6 +73,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        VideotecaServerManager.shared.stopIfLaunched()
         Logger.info("App is terminating...")
 
         // Stop audio playback gracefully to prevent clicks/pops
@@ -164,18 +165,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
             object: nil
         )
         
-        // Dev builds run under their own bundle identifier, so the production
-        // appcast isn't an update path for them - installing a "newer" release
-        // would just leave a second app behind. Don't start the updater at all.
-        if AppInfo.isProductionBuild {
-            updaterController = SPUStandardUpdaterController(
-                startingUpdater: true,
-                updaterDelegate: nil,
-                userDriverDelegate: nil
-            )
-        } else {
-            Logger.info("Dev build (\(AppInfo.bundleIdentifier)) - skipping updater setup")
-        }
+        // Videoteca keeps the Petrichor library identity, but must not install
+        // upstream Petrichor releases over this build.
+        UserDefaults.standard.set(false, forKey: "automaticUpdatesEnabled")
+        Logger.info("Skipping Sparkle updater so upstream Petrichor cannot replace Videoteca")
         
         Logger.info("App finished launching")
     }
@@ -417,7 +410,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
             "closeToMenubar": true,
             "startAtLogin": false,
             "hideDuplicateTracks": true,
-            "automaticUpdatesEnabled": true,
+            "automaticUpdatesEnabled": false,
             "autoScanInterval": "every60Minutes",
             "colorMode": "Auto",
             "showFoldersTab": false,
@@ -428,6 +421,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
             "playerBarBackgroundStyle": "Full width",
             "discoverUpdateInterval": "weekly",
             "discoverTrackCount": DiscoverConfiguration.freshMusicTrackCount,
+            "artistInfoFetchEnabled": true,
             "artistInfoPeriodicRefreshEnabled": false,
             "crossfadeEnabled": false,
             "crossfadeDuration": 3.0,
