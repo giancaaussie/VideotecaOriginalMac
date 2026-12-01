@@ -436,6 +436,18 @@ class LibraryManager: ObservableObject {
             return
         }
 
+        // Videoteca: also pick up songs the Downloader added while the app was closed.
+        if !hasPerformedInitialScan {
+            hasPerformedInitialScan = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+                guard let self = self else { return }
+                if !self.isScanning && !NotificationManager.shared.isActivityInProgress {
+                    Logger.info("Starting Videoteca scan on launch")
+                    self.refreshLibrary()
+                }
+            }
+        }
+
         // Only start a timer if auto-scan has a time interval
         guard let interval = currentInterval.timeInterval else {
             Logger.info("No auto-scan timer needed")

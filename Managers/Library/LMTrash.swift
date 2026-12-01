@@ -9,7 +9,7 @@ extension Notification.Name {
 extension LibraryManager {
     private static var neoSupportURL: URL {
         FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/NeoMusica", isDirectory: true)
+            .appendingPathComponent("Library/Application Support/Videoteca/Downloader", isDirectory: true)
     }
 
     static var borradasMacURL: URL {
@@ -99,10 +99,13 @@ extension LibraryManager {
         appendBorradasMac(trashed)
         await removeTracksFromLibrary(trashed)
 
-        let message = trashed.count == 1
-            ? String(localized: "Moví «\(trashed[0].title)» a la Papelera")
-            : String(localized: "Moví \(trashed.count) temas a la Papelera")
-        NotificationManager.shared.addMessage(.info, message)
+        // Triple mirror: out of its genre playlist and Videoteca 🌌 in YouTube Music, in the
+        // background with the local session. Offline it stays pending in the Downloader.
+        let ids = trashed.map { $0.trackId.map { String($0) } ?? "" }.filter { !$0.isEmpty }
+        Task.detached(priority: .utility) {
+            DownloaderEngine.sacarBorradasDeYTM(ids: ids)
+            await MainActor.run { DownloaderStore.shared.refresh() }
+        }
     }
 
     /// Drops tracks from the database and the in-memory library (files are already gone).
@@ -205,12 +208,6 @@ extension LibraryManager {
         AppCoordinator.shared?.playlistManager.handleTracksMovedToTrash(ghosts)
         await removeTracksFromLibrary(ghosts)
         Logger.info("Finder check: removed \(ghosts.count) missing tracks (\(deleted.count) recorded as deleted on the Mac)")
-        if !deleted.isEmpty {
-            let message = deleted.count == 1
-                ? String(localized: "Noté que borraste «\(deleted[0].title)» en el Finder")
-                : String(localized: "Noté \(deleted.count) temas borrados en el Finder")
-            NotificationManager.shared.addMessage(.info, message)
-        }
         DownloaderStore.shared.refresh()
     }
 

@@ -169,11 +169,11 @@ extension PlaylistManager {
 }
 
 /// Fire-and-forget sync of a Videoteca ⭐ to YouTube Music likes, with zero Data API quota.
-/// Logs to ~/Library/Application Support/NeoMusica/sync_likes.log; never blocks the UI.
+/// Logs to ~/Library/Application Support/Videoteca/Downloader/sync_likes.log; never blocks the UI.
 enum YouTubeMusicLikeSync {
     private static let pythonPath = "/opt/homebrew/bin/python3"
     private static let scriptPath = (NSHomeDirectory() as NSString)
-        .appendingPathComponent("Library/Application Support/NeoMusica/sync_likes.py")
+        .appendingPathComponent("Library/Application Support/Videoteca/Downloader/sync_likes.py")
 
     static func sync(trackPath: String, like: Bool) {
         let path = trackPath

@@ -16,6 +16,12 @@ enum URLSchemeHandler {
             NotificationCenter.default.post(name: .videotecaOpenSection, object: "discover")
         case "generos", "géneros":
             NotificationCenter.default.post(name: .videotecaOpenSection, object: "genres")
+        case "refrescar", "refresh":
+            // videoteca://refrescar: rescan the music folders (the Downloader calls it after new songs or trash).
+            Task { @MainActor in
+                guard let library = AppCoordinator.shared?.libraryManager, !library.isScanning else { return }
+                library.refreshLibrary()
+            }
         default:
             Logger.warning("URLSchemeHandler: Unknown callback - \(url.host ?? "nil")")
         }

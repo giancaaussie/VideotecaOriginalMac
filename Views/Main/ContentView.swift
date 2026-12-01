@@ -602,8 +602,8 @@ private extension ContentView {
 
         ToolbarItem(placement: .confirmationAction) {
             HStack(spacing: 8) {
-                NotificationTray()
-                    .frame(width: 24, height: 24)
+                VideotecaBell()
+                    .frame(width: 26, height: 24)
 
                 SearchInputField(
                     text: $libraryManager.globalSearchText,
@@ -622,7 +622,7 @@ private extension ContentView {
         ToolbarItem { Spacer() }
 
         ToolbarItem(placement: .confirmationAction) {
-            NotificationTray()
+            VideotecaBell()
                 .frame(width: 34, height: 30)
         }
         .sharedBackgroundVisibility(.hidden)

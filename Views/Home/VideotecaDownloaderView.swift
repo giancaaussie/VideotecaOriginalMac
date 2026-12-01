@@ -2,7 +2,7 @@ import AVFoundation
 import SwiftUI
 
 /// 100 % native Downloader: status, live progress and the four review tabs.
-/// Reads NeoMusica's files straight from disk through `DownloaderStore` (no server, no web view).
+/// Reads Videoteca/Downloader's files straight from disk through `DownloaderStore` (no server, no web view).
 struct VideotecaDownloaderView: View {
     /// Whether the Downloader is on screen (refreshes every 2 s then, every 15 s otherwise).
     var isActive: Bool = true
@@ -352,12 +352,14 @@ struct VideotecaDownloaderView: View {
             if s.borradas.isEmpty {
                 vacio("Cuando borres una canción en tu Mac, aparece acá si todavía está en YouTube Music. Nada se saca de allá hasta que lo confirmes.")
             } else {
-                topAction("Sacar todas de YT Music", destructive: true) {
-                    pregunta = Pregunta(titulo: "¿Las sacamos todas de tus listas de YouTube Music? Tus archivos del Mac no se tocan.",
-                                        boton: "Sacar todas", destructiva: true) { store.confirmar(.sacarYTM, ids: [], todas: true) }
+                if s.borradas.count > 1 {
+                    topAction("Sacar todas de YT Music", destructive: true) {
+                        pregunta = Pregunta(titulo: "¿Las sacamos todas de tus listas de YouTube Music? Tus archivos del Mac no se tocan.",
+                                            boton: "Sacar todas", destructiva: true) { store.confirmar(.sacarYTM, ids: [], todas: true) }
+                    }
                 }
                 ForEach(s.borradas) { c in
-                    casoCard(title: c.title, artist: c.artist, extra: "", url: c.fileURL,
+                    casoCard(title: c.title, artist: c.artist, extra: c.nota, url: c.fileURL,
                              problema: "La sacaste de tu Mac. ¿También la sacamos de YouTube Music, o la dejamos allá sin volver a bajarla?") {
                         accion("Sacar de YT Music", primary: false, destructive: true) {
                             pregunta = Pregunta(titulo: "¿La sacamos de tus listas de YouTube Music? El archivo del Mac ya no está.",
@@ -375,12 +377,14 @@ struct VideotecaDownloaderView: View {
             if s.retiradas.isEmpty {
                 vacio("Si sacas una canción de YouTube Music y todavía está en tu Mac, aparece acá. Nada se mueve a la Papelera hasta que lo confirmes.")
             } else {
-                topAction("Mover todas a la Papelera", destructive: true) {
-                    pregunta = Pregunta(titulo: "¿Movemos todas estas canciones a la Papelera del Mac? Las puedes recuperar desde ahí.",
-                                        boton: "Mover todas", destructiva: true) { store.confirmar(.papelera, ids: [], todas: true) }
+                if s.retiradas.count > 1 {
+                    topAction("Mover todas a la Papelera", destructive: true) {
+                        pregunta = Pregunta(titulo: "¿Movemos todas estas canciones a la Papelera del Mac? Las puedes recuperar desde ahí.",
+                                            boton: "Mover todas", destructiva: true) { store.confirmar(.papelera, ids: [], todas: true) }
+                    }
                 }
                 ForEach(s.retiradas) { c in
-                    casoCard(title: c.title, artist: c.artist, extra: "", url: c.fileURL,
+                    casoCard(title: c.title, artist: c.artist, extra: c.nota, url: c.fileURL,
                              problema: "Ya no está en tus listas de YouTube Music. ¿La movemos a la Papelera del Mac, o la dejamos acá?") {
                         accion("Mover a la Papelera", primary: false, destructive: true) {
                             pregunta = Pregunta(titulo: "¿La movemos a la Papelera del Mac? La puedes recuperar desde ahí.",

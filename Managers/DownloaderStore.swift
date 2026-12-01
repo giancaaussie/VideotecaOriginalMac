@@ -33,6 +33,8 @@ struct DownloaderConfirmacion: Identifiable, Hashable, Sendable {
     let title: String
     let artist: String
     let fileURL: URL?
+    /// Short context: the genre folder it lived in and how it was deleted.
+    var nota: String = ""
 }
 
 struct DownloaderSnapshot: Sendable, Equatable {
@@ -83,7 +85,7 @@ final class DownloaderBadge: ObservableObject {
 
 // MARK: - Store
 
-/// Native Downloader state: reads NeoMusica's log and JSON files straight off disk
+/// Native Downloader state: reads Videoteca/Downloader's log and JSON files straight off disk
 /// (no local server, no web view) and runs the existing Python scripts on demand.
 @MainActor
 final class DownloaderStore: ObservableObject {
@@ -257,9 +259,9 @@ final class DownloaderStore: ObservableObject {
 
 enum DownloaderEngine {
     static let home = FileManager.default.homeDirectoryForCurrentUser
-    static let neo = home.appendingPathComponent("Library/Application Support/NeoMusica")
+    static let neo = home.appendingPathComponent("Library/Application Support/Videoteca/Downloader")
     static let music = home.appendingPathComponent("Music")
-    static let log = home.appendingPathComponent("Library/Logs/NeoMusica/launchd.out.log")
+    static let log = neo.appendingPathComponent("Logs/launchd.out.log")
     static let python = "/opt/homebrew/bin/python3"
     static let descargar = neo.appendingPathComponent("descargar_faltantes.py")
     static let recuperar = neo.appendingPathComponent("recuperar_ytm_caidas.py")
@@ -394,11 +396,13 @@ enum DownloaderEngine {
         // Confirmations (same rules as confirmar_borrados.py)
         s.borradas = pendientesBorradasMac().map {
             DownloaderConfirmacion(id: $0.ident, title: $0.title, artist: $0.artist,
-                                   fileURL: indice.buscar(artist: $0.artist, title: $0.title, hint: $0.path))
+                                   fileURL: indice.buscar(artist: $0.artist, title: $0.title, hint: $0.path),
+                                   nota: $0.nota)
         }
         s.retiradas = pendientesRetiradasYTM().map {
             DownloaderConfirmacion(id: $0.ident, title: $0.title, artist: $0.artist,
-                                   fileURL: indice.buscar(artist: $0.artist, title: $0.title, hint: $0.path))
+                                   fileURL: indice.buscar(artist: $0.artist, title: $0.title, hint: $0.path),
+                                   nota: $0.nota)
         }
 
         // Status lines
@@ -739,6 +743,15 @@ enum DownloaderEngine {
         return ((obj["ok"] as? Bool) ?? false, obj["error"] as? String)
     }
 
+    /// After ⌘⌫ in the app: take the songs out of their genre playlist and Videoteca 🌌 in
+    /// YouTube Music (espejo.py, local session first). Offline, they stay pending in
+    /// borradas_mac.json and show in Downloader → Borradas en Mac.
+    static func sacarBorradasDeYTM(ids: [String]) {
+        let clean = ids.filter { !$0.isEmpty }
+        guard !clean.isEmpty else { return }
+        _ = runCapture(python, [acciones.path, "borrar-mac"] + clean, cwd: neo, timeout: 600)
+    }
+
     static func descartar(_ ids: [String]) -> Bool {
         var data = jsonObject(pend) as? [String: Any] ?? ["casos": [], "avisos": [], "duplicados": [], "descartadas": [], "generado": ""]
         var ya = Set((data["descartadas"] as? [Any] ?? []).map { str($0).trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
@@ -788,7 +801,19 @@ enum DownloaderEngine {
 
     // MARK: Confirmations (port of confirmar_borrados.py rules)
 
-    struct Pendiente { let ident: String; let title: String; let artist: String; let path: String }
+    struct Pendiente {
+        let ident: String; let title: String; let artist: String; let path: String
+        var origen: String = ""
+
+        /// «🧯 Hip-Hop · la borraste en el Finder»: folder + origin, only what is known.
+        var nota: String {
+            var partes: [String] = []
+            let carpeta = URL(fileURLWithPath: path).deletingLastPathComponent().lastPathComponent
+            if !path.isEmpty, !carpeta.isEmpty, carpeta != "Music" { partes.append(carpeta) }
+            if origen == "finder" { partes.append("la borraste en el Finder") }
+            return partes.joined(separator: " · ")
+        }
+    }
 
     static func items(_ url: URL) -> [[String: Any]] {
         let obj = jsonObject(url)
@@ -810,7 +835,7 @@ enum DownloaderEngine {
             let videoId = vid.isEmpty ? (porClave ?? "") : vid
             let ident = str(it["id"]).isEmpty ? videoId : str(it["id"])
             out.append(Pendiente(ident: ident, title: str(it["title"]).isEmpty ? "Canción sin título" : str(it["title"]),
-                                 artist: str(it["artist"]), path: str(it["path"])))
+                                 artist: str(it["artist"]), path: str(it["path"]), origen: str(it["origen"])))
         }
         return out
     }
