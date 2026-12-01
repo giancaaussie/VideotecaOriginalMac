@@ -15,7 +15,7 @@ struct PetrichorApp: App {
     private var showFoldersTab = false
     
     @AppStorage("closeToMenubar")
-    private var closeToMenubar = true
+    private var closeToMenubar = false
 
     @AppStorage("miniPlayerAlwaysOnTop")
     private var miniPlayerAlwaysOnTop = false

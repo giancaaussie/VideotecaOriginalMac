@@ -379,7 +379,7 @@
 				EXCLUDED_SOURCE_FILE_NAMES = "AppIcon.icon AppIconDev.icon";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Configuration/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = Videoteca;
+				INFOPLIST_KEY_CFBundleDisplayName = "🌌 Videoteca Original";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
@@ -430,7 +430,7 @@
 				EXCLUDED_SOURCE_FILE_NAMES = "AppIcon.icon AppIconDev.icon";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Configuration/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = Videoteca;
+				INFOPLIST_KEY_CFBundleDisplayName = "🌌 Videoteca Original";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
@@ -537,7 +537,7 @@
 				EXCLUDED_SOURCE_FILE_NAMES = "AppIcon.icon AppIconDev.icon";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Configuration/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = Videoteca;
+				INFOPLIST_KEY_CFBundleDisplayName = "🌌 Videoteca Original";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";

@@ -204,9 +204,15 @@ struct ArtistImageSheet: View {
         }
         isSearching = true
         selectedIndex = nil
-        let results = await ArtistBioManager.shared.searchAllImages(for: query)
+        let results = await ArtistBioManager.shared.searchAllImages(
+            for: query,
+            artistId: artistId,
+            databaseManager: libraryManager?.databaseManager
+        )
         guard !Task.isCancelled else { return }
-        images = results
+        images = results.filter { result in
+            !ArtistBioManager.shared.isUnusableArtistImage(data: result.imageData, url: result.imageUrl)
+        }
         isSearching = false
     }
 

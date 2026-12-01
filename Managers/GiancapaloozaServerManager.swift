@@ -25,8 +25,8 @@ final class GiancapaloozaServerManager: ObservableObject {
     private static let pollAttempts = 20
 
     func prepare() {
-        prepareTask?.cancel()
-        isReady = false
+        if isReady { return }
+        if prepareTask != nil { return }
         statusMessage = nil
         prepareTask = Task { await ensureRunning() }
     }

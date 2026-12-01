@@ -278,6 +278,63 @@ extension DatabaseManager {
         }
     }
 
+    /// Distinct album covers for an artist, for the Choose Artist Image picker and fallbacks.
+    func albumArtworks(forArtistId artistId: Int64, limit: Int = 8) -> [(id: Int64, title: String, data: Data)] {
+        do {
+            return try dbQueue.read { db in
+                let rows = try Row.fetchAll(
+                    db,
+                    sql: """
+                    SELECT albums.id, albums.title, albums.artwork_data
+                    FROM albums
+                    JOIN tracks ON tracks.album_id = albums.id
+                    JOIN track_artists ON track_artists.track_id = tracks.id
+                    WHERE track_artists.artist_id = ?
+                      AND albums.artwork_data IS NOT NULL
+                    GROUP BY albums.id
+                    ORDER BY albums.total_tracks DESC
+                    LIMIT ?
+                    """,
+                    arguments: [artistId, limit]
+                )
+                return rows.compactMap { row in
+                    guard let data: Data = row["artwork_data"], !data.isEmpty else { return nil }
+                    let title: String = row["title"] ?? String(localized: "Álbum")
+                    let id: Int64 = row["id"]
+                    return (id: id, title: title, data: data)
+                }
+            }
+        } catch {
+            Logger.error("Failed to read album covers for artist \(artistId): \(error)")
+            return []
+        }
+    }
+
+    func artistsWithStoredImages() -> [(id: Int64, name: String, data: Data, url: String?)] {
+        do {
+            return try dbQueue.read { db in
+                let rows = try Row.fetchAll(
+                    db,
+                    sql: """
+                    SELECT id, name, artwork_data, image_url
+                    FROM artists
+                    WHERE artwork_data IS NOT NULL
+                    """
+                )
+                return rows.compactMap { row in
+                    guard let data: Data = row["artwork_data"], !data.isEmpty else { return nil }
+                    let id: Int64 = row["id"]
+                    let name: String = row["name"] ?? ""
+                    let url: String? = row["image_url"]
+                    return (id: id, name: name, data: data, url: url)
+                }
+            }
+        } catch {
+            Logger.error("Failed to list artist images: \(error)")
+            return []
+        }
+    }
+
     func getArtistImage(artistId: Int64) async throws -> (data: Data?, url: String?, source: String?) {
         try await dbQueue.read { db in
             guard let artist = try Artist.fetchOne(db, key: artistId) else {

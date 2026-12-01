@@ -130,6 +130,100 @@ struct SortDirectionButton: View {
     }
 }
 
+// MARK: - Library View Mode
+
+enum EntityBrowseViewMode: String, CaseIterable {
+    case largeGrid
+    case compactGrid
+    case list
+
+    var title: String {
+        switch self {
+        case .largeGrid: return String(localized: "Grilla grande")
+        case .compactGrid: return String(localized: "Grilla compacta")
+        case .list: return String(localized: "Lista")
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .largeGrid: return "square.grid.2x2"
+        case .compactGrid: return "square.grid.3x3"
+        case .list: return "list.bullet"
+        }
+    }
+
+    var artworkSize: CGFloat {
+        switch self {
+        case .largeGrid: return ViewDefaults.gridArtworkSize
+        case .compactGrid: return 108
+        case .list: return 44
+        }
+    }
+
+    var gridSpacing: CGFloat {
+        switch self {
+        case .largeGrid: return 16
+        case .compactGrid: return 10
+        case .list: return 0
+        }
+    }
+
+    static func defaultsKey(for type: LibraryFilterType) -> String {
+        "entityViewMode.\(type.rawValue)"
+    }
+
+    static func stored(for type: LibraryFilterType) -> EntityBrowseViewMode {
+        if let raw = UserDefaults.standard.string(forKey: defaultsKey(for: type)),
+           let mode = EntityBrowseViewMode(rawValue: raw) {
+            return mode
+        }
+        return .largeGrid
+    }
+
+    static func persist(_ mode: EntityBrowseViewMode, for type: LibraryFilterType) {
+        UserDefaults.standard.set(mode.rawValue, forKey: defaultsKey(for: type))
+    }
+}
+
+struct EntityViewModePicker: View {
+    @Binding var mode: EntityBrowseViewMode
+
+    var body: some View {
+        HStack(spacing: 1) {
+            ForEach(EntityBrowseViewMode.allCases, id: \.self) { option in
+                Button {
+                    mode = option
+                } label: {
+                    Image(systemName: option.systemImage)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(mode == option ? Color.primary : Color.secondary)
+                        .frame(width: 26, height: 22)
+                        .background(
+                            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                .fill(mode == option ? Color(NSColor.tertiaryLabelColor).opacity(0.22) : Color.clear)
+                        )
+                }
+                .buttonStyle(.plain)
+                .help(option.title)
+                .accessibilityLabel(option.title)
+                .accessibilityAddTraits(mode == option ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .background(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(Color(NSColor.controlBackgroundColor))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(String(localized: "Vista"))
+    }
+}
+
 // MARK: - Artwork Gradient Loading
 
 enum ArtworkGradient {

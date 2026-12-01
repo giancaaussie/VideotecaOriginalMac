@@ -24,7 +24,7 @@ struct GeneralTabView: View {
     private var startAtLogin = false
 
     @AppStorage("closeToMenubar")
-    private var closeToMenubar = true
+    private var closeToMenubar = false
     
     @AppStorage("hideDuplicateTracks")
     private var hideDuplicateTracks: Bool = true

@@ -14,6 +14,8 @@ struct EntityTypeView: View {
     @AppStorage("albumSortBy")
     private var albumSortBy: AlbumSortOption = .album
 
+    @State private var viewMode: EntityBrowseViewMode = .largeGrid
+
     @State private var artistEntities: [ArtistEntity] = []
     @State private var albumEntities: [AlbumEntity] = []
     @State private var categoryEntities: [CategoryEntity] = []
@@ -44,6 +46,12 @@ struct EntityTypeView: View {
         .onChange(of: albumSortBy) {
             sort()
         }
+        .onAppear {
+            viewMode = EntityBrowseViewMode.stored(for: filterType)
+        }
+        .onChange(of: viewMode) { _, newMode in
+            EntityBrowseViewMode.persist(newMode, for: filterType)
+        }
         // @Published fires on willSet, so the manager still holds the old array here.
         // `isLoading` gates the replay a new subscriber gets, which `load()` already sorted.
         .onReceive(libraryManager.$cachedArtistEntities) { artists in
@@ -65,6 +73,7 @@ struct EntityTypeView: View {
 
     private var header: some View {
         TrackListHeader(title: filterType.pluralDisplayName, trackCount: entityCount) {
+            EntityViewModePicker(mode: $viewMode)
             if filterType == .albums {
                 albumSortMenu
             } else {
@@ -121,8 +130,8 @@ struct EntityTypeView: View {
         case .artists, .albumArtists, .composers:
             // Album artists and composers pin by filter type, not by entity:
             // `createPinContextMenuItem(for:)` maps any `ArtistEntity` to `artists`.
-            EntityGridView(
-                entities: artistEntities,
+            entityBrowser(
+                artistEntities,
                 onSelectEntity: { onSelectEntity($0, filterType == .artists ? nil : roleCarrier(for: $0.name)) },
                 contextMenuItems: {
                     filterType == .artists
@@ -131,16 +140,39 @@ struct EntityTypeView: View {
                 }
             )
         case .albums:
-            EntityGridView(
-                entities: albumEntities,
+            entityBrowser(
+                albumEntities,
                 onSelectEntity: { onSelectEntity($0, nil) },
                 contextMenuItems: { libraryManager.contextMenuItems(for: $0) }
             )
         case .genres, .decades, .years:
-            EntityGridView(
-                entities: categoryEntities,
+            entityBrowser(
+                categoryEntities,
                 onSelectEntity: { onSelectEntity($0, nil) },
                 contextMenuItems: { libraryManager.contextMenuItems(for: $0) }
+            )
+        }
+    }
+
+    @ViewBuilder
+    private func entityBrowser<T: Entity>(
+        _ entities: [T],
+        onSelectEntity: @escaping (T) -> Void,
+        contextMenuItems: @escaping (T) -> [ContextMenuItem]
+    ) -> some View {
+        if viewMode == .list {
+            EntityRowsView(
+                entities: entities,
+                onSelectEntity: onSelectEntity,
+                contextMenuItems: contextMenuItems
+            )
+        } else {
+            EntityGridView(
+                entities: entities,
+                onSelectEntity: onSelectEntity,
+                contextMenuItems: contextMenuItems,
+                artworkSize: viewMode.artworkSize,
+                spacing: viewMode.gridSpacing
             )
         }
     }

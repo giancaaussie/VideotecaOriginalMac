@@ -51,6 +51,13 @@ struct HomeView: View {
     /// so this is the only signal its children have that they became visible again.
     var isActiveTab: Bool = true
     
+    private var isGiancapaloozaSelected: Bool {
+        if case .fixed(.giancapalooza) = selectedSidebarItem?.source {
+            return true
+        }
+        return false
+    }
+
     var body: some View {
         ZStack {
                 // Base content (always rendered)
@@ -62,7 +69,9 @@ struct HomeView: View {
                             case .discover:
                                 discoverView
                             case .giancapalooza:
-                                GiancapaloozaView()
+                                // The live WKWebView is kept mounted below so tab
+                                // switches and window resizes stay instantaneous.
+                                Color.clear
                             case .tracks:
                                 tracksView
                             }
@@ -94,6 +103,16 @@ struct HomeView: View {
                         .id(detail.id)
                         .zIndex(1)
                 }
+
+                // Keep the embed's WKWebView alive across sidebar changes.
+                GiancapaloozaView()
+                    .opacity(isGiancapaloozaSelected && homeDetail == nil ? 1 : 0)
+                    .allowsHitTesting(isGiancapaloozaSelected && homeDetail == nil)
+                    .accessibilityHidden(!(isGiancapaloozaSelected && homeDetail == nil))
+                    .zIndex(isGiancapaloozaSelected && homeDetail == nil ? 2 : 0)
+        }
+        .onAppear {
+            GiancapaloozaServerManager.shared.prepare()
         }
         .onChange(of: selectedSidebarItem) { _, newItem in
                 homeDetail = nil

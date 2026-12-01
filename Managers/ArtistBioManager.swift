@@ -8,7 +8,9 @@
 //  Wikidata, MusicBrainz images) are not used for photos.
 //
 
+import AppKit
 import Foundation
+import ImageIO
 
 class ArtistBioManager {
     // MARK: - Singleton
@@ -102,6 +104,12 @@ class ArtistBioManager {
 
         fetchTask = Task.detached(priority: .utility) { [weak self] in
             guard let self else { return }
+
+            let replaced = self.replaceStoredSilhouettes(databaseManager: databaseManager)
+            if !replaced.isEmpty {
+                await self.flushUIUpdates(replaced, using: libraryManager)
+            }
+
             guard self.isArtistInfoFetchEnabled else {
                 Logger.info("Artist info fetching is disabled")
                 return
@@ -252,10 +260,30 @@ class ArtistBioManager {
     }
 
     /// Search curated music sources for artist portraits (used by the image picker sheet).
-    func searchAllImages(for artistName: String) async -> [ImageResult] {
+    func searchAllImages(
+        for artistName: String,
+        artistId: Int64? = nil,
+        databaseManager: DatabaseManager? = nil
+    ) async -> [ImageResult] {
         async let deezerResults = (try? searchDeezerImages(name: artistName)) ?? []
         async let audioDBResults = (try? searchAudioDBImages(name: artistName)) ?? []
-        return await deezerResults + audioDBResults
+        var results = await (deezerResults + audioDBResults)
+        results.removeAll { self.isUnusableArtistImage(data: $0.imageData, url: $0.imageUrl) }
+
+        if let artistId, let databaseManager {
+            let seen = Set(results.map(\.imageData))
+            for album in databaseManager.albumArtworks(forArtistId: artistId) {
+                guard !seen.contains(album.data) else { continue }
+                results.append(
+                    ImageResult(
+                        imageData: album.data,
+                        imageUrl: "library://album/\(album.id)",
+                        source: "Álbum · \(album.title)"
+                    )
+                )
+            }
+        }
+        return results
     }
 
     // MARK: - Private: Image Fetch
@@ -329,15 +357,114 @@ class ArtistBioManager {
         return 0
     }
 
-    /// Deezer's blank silhouette uses an empty MD5 between the slashes
-    /// (`/images/artist//1000x1000-...`). The `-000000-80-0-0` suffix is present
-    /// on every Deezer image URL and must not be treated as a placeholder.
+    /// Deezer's blank silhouette uses an empty MD5 (`d41d8cd98f00b204e9800998ecf8427e`)
+    /// or an empty segment (`/images/artist//1000x1000-...`). Some artist records
+    /// expose a different hash that 302-redirects to that empty MD5; those are
+    /// caught after download via the final URL and pixel check.
+    /// The `-000000-80-0-0` suffix is present on every Deezer image URL and must
+    /// not be treated as a placeholder on its own.
+    private static let deezerEmptyHash = "d41d8cd98f00b204e9800998ecf8427e"
+
+    private func deezerArtistHash(from url: String) -> String? {
+        guard let range = url.range(of: "/images/artist/") else { return nil }
+        let remainder = url[range.upperBound...]
+        let hash = remainder.split(separator: "/").first.map(String.init) ?? ""
+        return hash
+    }
+
     private func isDeezerPlaceholder(_ url: String) -> Bool {
-        if let range = url.range(of: "/images/artist/") {
-            let remainder = url[range.upperBound...]
-            if remainder.hasPrefix("/") { return true }
+        guard url.contains("/images/artist/") else { return false }
+        let hash = deezerArtistHash(from: url) ?? ""
+        return hash.isEmpty || hash.lowercased() == Self.deezerEmptyHash
+    }
+
+    func isUnusableArtistImage(data: Data, url: String?) -> Bool {
+        if let url, isDeezerPlaceholder(url) { return true }
+        if url?.hasPrefix("library://") == true { return false }
+        return isSilhouetteImageData(data)
+    }
+
+    /// Deezer's default person silhouette is a nearly flat, low-saturation light gray.
+    /// Real portraits — including black-and-white photos — have much higher variance.
+    private func isSilhouetteImageData(_ data: Data) -> Bool {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+            return false
         }
-        return url.contains("/images/artist//")
+
+        let width = 32
+        let height = 32
+        var buffer = [UInt8](repeating: 0, count: width * height * 4)
+        guard let context = CGContext(
+            data: &buffer,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: width * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return false }
+
+        context.interpolationQuality = .low
+        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+
+        let count = width * height
+        var satSum = 0.0
+        var rSum = 0.0
+        var gSum = 0.0
+        var bSum = 0.0
+        var pixels: [(Double, Double, Double)] = []
+        pixels.reserveCapacity(count)
+
+        for index in 0..<count {
+            let offset = index * 4
+            let r = Double(buffer[offset])
+            let g = Double(buffer[offset + 1])
+            let b = Double(buffer[offset + 2])
+            pixels.append((r, g, b))
+            rSum += r
+            gSum += g
+            bSum += b
+            let maximum = max(r, g, b)
+            let minimum = min(r, g, b)
+            satSum += maximum == 0 ? 0 : (maximum - minimum) / maximum
+        }
+
+        let meanR = rSum / Double(count)
+        let meanG = gSum / Double(count)
+        let meanB = bSum / Double(count)
+        let meanSat = satSum / Double(count)
+        let varR = pixels.reduce(0.0) { $0 + ($1.0 - meanR) * ($1.0 - meanR) } / Double(count)
+        let varG = pixels.reduce(0.0) { $0 + ($1.1 - meanG) * ($1.1 - meanG) } / Double(count)
+        let varB = pixels.reduce(0.0) { $0 + ($1.2 - meanB) * ($1.2 - meanB) } / Double(count)
+        let meanLum = (meanR + meanG + meanB) / 3
+        let meanVar = (varR + varG + varB) / 3
+
+        return meanSat < 0.08 && meanLum > 180 && meanVar < 400
+    }
+
+    /// Replace stored Deezer silhouettes with the artist's local album art.
+    private func replaceStoredSilhouettes(
+        databaseManager: DatabaseManager
+    ) -> [(name: String, artworkData: Data)] {
+        var updates: [(name: String, artworkData: Data)] = []
+        for artist in databaseManager.artistsWithStoredImages() {
+            guard isUnusableArtistImage(data: artist.data, url: artist.url) else { continue }
+            guard let artwork = databaseManager.representativeAlbumArtwork(forArtistId: artist.id),
+                  !artwork.isEmpty else { continue }
+            databaseManager.updateArtistInfo(
+                artistId: artist.id,
+                imageData: artwork,
+                imageUrl: "library://album",
+                imageSource: "library"
+            )
+            updates.append((name: artist.name, artworkData: artwork))
+            Logger.info("Replaced silhouette for '\(artist.name)' with local album art")
+        }
+        if !updates.isEmpty {
+            Logger.info("Replaced \(updates.count) stored artist silhouette(s) with album art")
+        }
+        return updates
     }
 
     // MARK: - TheAudioDB
@@ -483,10 +610,17 @@ class ArtistBioManager {
 
     private func downloadImageData(from urlString: String) async throws -> Data? {
         guard let url = URL(string: urlString) else { return nil }
+        if isDeezerPlaceholder(urlString) { return nil }
+
         let (data, response) = try await AppInfo.urlSession.data(from: url)
         guard let httpResponse = response as? HTTPURLResponse,
               httpResponse.statusCode == 200 else { throw URLError(.badServerResponse) }
-        return data.count >= Self.minimumImageSize ? data : nil
+
+        let finalURL = httpResponse.url?.absoluteString ?? urlString
+        if isDeezerPlaceholder(finalURL) { return nil }
+        if data.count < Self.minimumImageSize { return nil }
+        if isSilhouetteImageData(data) { return nil }
+        return data
     }
 
     /// Exact match after folding case, diacritics, punctuation, and a leading "the".

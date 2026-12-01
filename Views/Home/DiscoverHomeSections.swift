@@ -67,9 +67,9 @@ struct DiscoverHeroBanner: View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             banner(at: context.date)
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 14)
-        .padding(.bottom, 6)
+        .padding(.horizontal, 18)
+        .padding(.top, 16)
+        .padding(.bottom, 16)
     }
 
     private func banner(at date: Date) -> some View {
@@ -143,7 +143,7 @@ struct DiscoverHeroBanner: View {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
         )
-        .shadow(color: VideotecaPalette.accent.opacity(0.22), radius: 16, y: 8)
+        .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
     }
 
     private func greeting(at date: Date) -> String {

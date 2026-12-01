@@ -4,19 +4,24 @@ struct EntityGridView<T: Entity>: View {
     let entities: [T]
     let onSelectEntity: (T) -> Void
     let contextMenuItems: (T) -> [ContextMenuItem]
+    var artworkSize: CGFloat = ViewDefaults.gridArtworkSize
+    var spacing: CGFloat = 16
 
     @State private var hoveredEntityID: UUID?
 
-    private let columns = [
-        GridItem(.adaptive(minimum: ViewDefaults.gridArtworkSize, maximum: ViewDefaults.gridArtworkSize + 40), spacing: 16)
-    ]
+    private var columns: [GridItem] {
+        [
+            GridItem(.adaptive(minimum: artworkSize, maximum: artworkSize + 40), spacing: spacing)
+        ]
+    }
 
     var body: some View {
         ScrollView {
-            LazyVGrid(columns: columns, spacing: 16) {
+            LazyVGrid(columns: columns, spacing: spacing) {
                 ForEach(entities) { entity in
                     EntityGridItem(
                         entity: entity,
+                        artworkSize: artworkSize,
                         isHovered: hoveredEntityID == entity.id,
                         onSelect: {
                             onSelectEntity(entity)
@@ -156,6 +161,7 @@ final class EntityArtworkCache: @unchecked Sendable {
 
 private struct EntityGridItem<T: Entity>: View {
     let entity: T
+    var artworkSize: CGFloat = ViewDefaults.gridArtworkSize
     let isHovered: Bool
     let onSelect: () -> Void
     let onHover: (Bool) -> Void
@@ -172,22 +178,22 @@ private struct EntityGridItem<T: Entity>: View {
                     Image(nsImage: image)
                         .resizable()
                         .interpolation(.high)
-                        .frame(width: ViewDefaults.gridArtworkSize, height: ViewDefaults.gridArtworkSize)
-                        .shadow(color: .black.opacity(0.2), radius: 10, x: 0, y: 5)
+                        .frame(width: artworkSize, height: artworkSize)
+                        .shadow(color: .black.opacity(0.2), radius: artworkSize < 130 ? 6 : 10, x: 0, y: artworkSize < 130 ? 3 : 5)
                 } else {
                     Rectangle()
                         .fill(Color.gray.opacity(0.2))
-                        .frame(width: ViewDefaults.gridArtworkSize, height: ViewDefaults.gridArtworkSize)
+                        .frame(width: artworkSize, height: artworkSize)
                         .overlay(
                             Group {
                                 if entity is ArtistEntity {
                                     Text(entity.name.artistInitials)
-                                        .font(.system(size: 40, weight: .medium, design: .rounded))
+                                        .font(.system(size: max(22, artworkSize * 0.25), weight: .medium, design: .rounded))
                                         .foregroundColor(.gray)
                                 } else {
                                     // `SymbolImage`: category icons include custom asset symbols.
                                     SymbolImage(Icons.entityIcon(for: entity))
-                                        .font(.system(size: 48))
+                                        .font(.system(size: max(24, artworkSize * 0.3)))
                                         .foregroundColor(.gray)
                                 }
                             }
@@ -238,7 +244,7 @@ private struct EntityGridItem<T: Entity>: View {
                         .lineLimit(1)
                 }
             }
-            .frame(width: ViewDefaults.gridArtworkSize, alignment: .leading)
+            .frame(width: artworkSize, alignment: .leading)
         }
         .padding(8)
         .background(
@@ -266,6 +272,138 @@ private struct EntityGridItem<T: Entity>: View {
         renderedImage = nil
         let image = await EntityArtworkCache.shared.loadImage(for: entity, isDark: isDark)
 
+        guard !Task.isCancelled else { return }
+        renderedImage = image
+    }
+}
+
+
+
+// MARK: - List rows for Artists, Albums, and category browsers
+
+struct EntityRowsView<T: Entity>: View {
+    let entities: [T]
+    let onSelectEntity: (T) -> Void
+    let contextMenuItems: (T) -> [ContextMenuItem]
+
+    @State private var hoveredEntityID: UUID?
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(spacing: 0) {
+                ForEach(entities) { entity in
+                    EntityLibraryRow(
+                        entity: entity,
+                        isHovered: hoveredEntityID == entity.id,
+                        onSelect: { onSelectEntity(entity) },
+                        onHover: { hovering in
+                            hoveredEntityID = hovering ? entity.id : nil
+                        }
+                    )
+                    .contextMenu {
+                        ForEach(contextMenuItems(entity), id: \.id) { item in
+                            ContextMenuItemView(item: item)
+                        }
+                    }
+                }
+            }
+            .padding(.vertical, 4)
+        }
+    }
+}
+
+private struct EntityLibraryRow<T: Entity>: View {
+    let entity: T
+    let isHovered: Bool
+    let onSelect: () -> Void
+    let onHover: (Bool) -> Void
+
+    @State private var renderedImage: NSImage?
+
+    @Environment(\.colorScheme)
+    private var colorScheme
+
+    private let thumbSize: CGFloat = 44
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Group {
+                if let image = renderedImage {
+                    Image(nsImage: image)
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFill()
+                } else if entity is ArtistEntity {
+                    ZStack {
+                        Color.gray.opacity(0.16)
+                        Text(entity.name.artistInitials)
+                            .font(.system(size: 15, weight: .medium, design: .rounded))
+                            .foregroundColor(.secondary)
+                    }
+                } else {
+                    ZStack {
+                        Color.gray.opacity(0.16)
+                        SymbolImage(Icons.entityIcon(for: entity))
+                            .font(.system(size: 16))
+                            .foregroundColor(.secondary)
+                    }
+                }
+            }
+            .frame(width: thumbSize, height: thumbSize)
+            .clipShape(RoundedRectangle(cornerRadius: entity is ArtistEntity ? thumbSize / 2 : 6, style: .continuous))
+            .task(id: artworkTaskID) {
+                await loadArtwork()
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entity.displayName)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(.primary)
+                    .lineLimit(1)
+                    .help(entity.displayName)
+
+                Text(rowSubtitle)
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 7)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(isHovered ? Color(NSColor.selectedContentBackgroundColor).opacity(0.15) : Color.clear)
+                .animation(.easeInOut(duration: 0.08), value: isHovered)
+        )
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onSelect)
+        .onHover(perform: onHover)
+    }
+
+    private var rowSubtitle: String {
+        if let album = entity as? AlbumEntity {
+            var parts: [String] = []
+            if let artistName = album.artistName, !artistName.isEmpty {
+                parts.append(artistName)
+            }
+            parts.append(String(localized: "\(album.trackCount) songs"))
+            return parts.joined(separator: " · ")
+        }
+        return entity.subtitle ?? String(localized: "\(entity.trackCount) songs")
+    }
+
+    private var artworkTaskID: String { "\(entity.artworkIdentity)-\(colorScheme)" }
+
+    private func loadArtwork() async {
+        let isDark = colorScheme == .dark
+        if let cached = EntityArtworkCache.shared.getCachedImage(for: entity, isDark: isDark) {
+            renderedImage = cached
+            return
+        }
+        renderedImage = nil
+        let image = await EntityArtworkCache.shared.loadImage(for: entity, isDark: isDark)
         guard !Task.isCancelled else { return }
         renderedImage = image
     }

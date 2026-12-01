@@ -170,6 +170,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
         // upstream Petrichor releases over this build.
         UserDefaults.standard.set(false, forKey: "automaticUpdatesEnabled")
         Logger.info("Skipping Sparkle updater so upstream Petrichor cannot replace Videoteca")
+
+        // Warm the embedded Giancapalooza server so the page is ready on first open.
+        Task { @MainActor in
+            GiancapaloozaServerManager.shared.prepare()
+        }
         
         Logger.info("App finished launching")
     }
@@ -408,7 +413,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
     
     static func registerUserDefaultsDefaults() {
         let defaults: [String: Any] = [
-            "closeToMenubar": true,
+            "closeToMenubar": false,
             "startAtLogin": false,
             "hideDuplicateTracks": true,
             "automaticUpdatesEnabled": false,
