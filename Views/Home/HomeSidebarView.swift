@@ -13,6 +13,7 @@ struct HomeSidebarView: View {
     @State private var hoveredItemID: UUID?
     @State private var draggedItemID: UUID?
     @State private var dropTargetItemID: UUID?
+    @ObservedObject private var downloader = VideotecaServerManager.shared
 
     private var fixedItemCount: Int {
         allItems.filter {
@@ -26,7 +27,11 @@ struct HomeSidebarView: View {
     }
 
     private var libraryItems: [HomeSidebarItem] {
-        allItems.filter { $0.type != .discover && $0.type != .giancapalooza }
+        allItems.filter { $0.type != .discover && $0.type != .giancapalooza && $0.type != .downloader }
+    }
+
+    private var syncItems: [HomeSidebarItem] {
+        allItems.filter { $0.type == .downloader }
     }
 
     var body: some View {
@@ -69,6 +74,15 @@ struct HomeSidebarView: View {
                                 )
                         }
                     }
+
+                    if !syncItems.isEmpty {
+                        sectionLabel(String(localized: "SINCRONIZAR"))
+                            .padding(.top, 16)
+
+                        ForEach(syncItems) { item in
+                            row(for: item, isDraggable: false)
+                        }
+                    }
                 }
                 .padding(.horizontal, 8)
                 .padding(.bottom, 10)
@@ -108,6 +122,12 @@ struct HomeSidebarView: View {
         }
         .onChange(of: libraryManager.favoriteTrackCount) {
             updateAllItems()
+        }
+        .onChange(of: downloader.pendingCount) {
+            updateAllItems()
+        }
+        .onAppear {
+            downloader.prepare()
         }
         .onReceive(NotificationCenter.default.publisher(for: .trackFavoriteStatusChanged)) { _ in
             updateAllItems()
@@ -255,6 +275,8 @@ struct HomeSidebarView: View {
             items.append(HomeSidebarItem(type: .favorites, trackCount: libraryManager.favoriteTrackCount))
         }
         items.append(contentsOf: pinnedSidebarItems)
+        let pending = downloader.pendingCount
+        items.append(HomeSidebarItem(type: .downloader, trackCount: pending > 0 ? pending : nil))
 
         allItems = items
         restoreSelection(defaultType: .discover)

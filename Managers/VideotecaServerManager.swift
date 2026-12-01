@@ -9,10 +9,13 @@ final class VideotecaServerManager: ObservableObject {
 
     @Published private(set) var isReady = false
     @Published private(set) var statusMessage: String?
+    /// Recoveries + Mac-delete confirmations + YTM-retirement confirmations.
+    @Published private(set) var pendingCount = 0
 
     private var process: Process?
     private var launchedByApp = false
     private var prepareTask: Task<Void, Never>?
+    private var pollTask: Task<Void, Never>?
 
     private static let pythonPath = "/opt/homebrew/bin/python3"
     private static let scriptPath = ("~/Library/Application Support/NeoMusica/visor/visor.py" as NSString)
@@ -21,8 +24,11 @@ final class VideotecaServerManager: ObservableObject {
     private static let pollAttempts = 20
 
     func prepare() {
+        if isReady {
+            startPollingCounts()
+            return
+        }
         prepareTask?.cancel()
-        isReady = false
         statusMessage = nil
         prepareTask = Task { await ensureRunning() }
     }
@@ -38,6 +44,7 @@ final class VideotecaServerManager: ObservableObject {
         if await isReachable() {
             guard !Task.isCancelled else { return }
             isReady = true
+            startPollingCounts()
             return
         }
 
@@ -52,6 +59,7 @@ final class VideotecaServerManager: ObservableObject {
                 guard !Task.isCancelled else { return }
                 isReady = true
                 statusMessage = nil
+                startPollingCounts()
                 return
             }
         }
@@ -85,6 +93,40 @@ final class VideotecaServerManager: ObservableObject {
         self.process = process
         launchedByApp = true
         return true
+    }
+
+    private func startPollingCounts() {
+        pollTask?.cancel()
+        pollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.refreshPendingCount()
+                try? await Task.sleep(nanoseconds: 4_000_000_000)
+            }
+        }
+    }
+
+    func refreshPendingCount() async {
+        guard let url = URL(string: "http://127.0.0.1:51111/estado") else { return }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 1.2
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+                  let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                return
+            }
+            let recuperaciones = json["n_pendientes"] as? Int ?? 0
+            let borradas = json["n_borradas_mac"] as? Int ?? 0
+            let retiradas = json["n_retiradas_ytm"] as? Int ?? 0
+            let total = recuperaciones + borradas + retiradas
+            await MainActor.run {
+                if self.pendingCount != total {
+                    self.pendingCount = total
+                }
+            }
+        } catch {
+            // The visor may be briefly down; keep the last known count.
+        }
     }
 
     private func isReachable() async -> Bool {

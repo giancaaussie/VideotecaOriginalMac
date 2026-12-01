@@ -609,9 +609,6 @@ private extension ContentView {
                 )
                 .frame(width: 280)
                 .disabled(!libraryManager.hasLocalMusic)
-
-                VideotecaButton()
-                    .frame(width: 22, height: 22)
             }
         }
     }
@@ -637,11 +634,6 @@ private extension ContentView {
             .disabled(!libraryManager.hasLocalMusic)
         }
 
-        ToolbarItem(placement: .confirmationAction) {
-            VideotecaButton()
-                .frame(width: 22, height: 22)
-        }
-        .sharedBackgroundVisibility(.hidden)
     }
 }
 
@@ -690,6 +682,13 @@ extension View {
             }
             .onReceive(NotificationCenter.default.publisher(for: .trackTableSelectionDidChange)) { notification in
                 lastSelectedTracks.wrappedValue = notification.userInfo?["tracks"] as? [Track] ?? []
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .moveTracksToTrash)) { notification in
+                if let tracks = notification.userInfo?["tracks"] as? [Track], !tracks.isEmpty {
+                    AppCoordinator.shared?.libraryManager.confirmAndTrashTracks(tracks)
+                } else if !lastSelectedTracks.wrappedValue.isEmpty {
+                    AppCoordinator.shared?.libraryManager.confirmAndTrashTracks(lastSelectedTracks.wrappedValue)
+                }
             }
             .onReceive(NotificationCenter.default.publisher(for: .editSelectedTrackMetadata)) { _ in
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {

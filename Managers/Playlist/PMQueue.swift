@@ -191,4 +191,58 @@ extension PlaylistManager {
         }
         Logger.info("Shuffled the upcoming playback queue")
     }
+
+    /// Stops or advances playback if a playing track was moved to the Trash,
+    /// and drops those tracks from the current queue.
+    func handleTracksMovedToTrash(_ tracks: [Track]) {
+        let ids = Set(tracks.compactMap(\.trackId))
+        let paths = Set(tracks.map { $0.url.path })
+        func matches(_ track: Track) -> Bool {
+            if let id = track.trackId, ids.contains(id) { return true }
+            return paths.contains(track.url.path)
+        }
+
+        let playingDeleted: Bool
+        if currentQueueIndex >= 0, currentQueueIndex < currentQueue.count {
+            playingDeleted = matches(currentQueue[currentQueueIndex])
+        } else if let current = audioPlayer?.currentTrack {
+            playingDeleted = matches(current)
+        } else {
+            playingDeleted = false
+        }
+
+        if playingDeleted {
+            var nextIndex: Int?
+            if !currentQueue.isEmpty {
+                for offset in 1..<currentQueue.count {
+                    let raw = currentQueueIndex + offset
+                    if playlistManagerRepeatIsOff() && raw >= currentQueue.count {
+                        break
+                    }
+                    let index = raw % currentQueue.count
+                    if !matches(currentQueue[index]) {
+                        nextIndex = index
+                        break
+                    }
+                }
+            }
+            if let nextIndex {
+                playFromQueue(at: nextIndex)
+            } else {
+                clearQueue()
+                return
+            }
+        }
+
+        for index in stride(from: currentQueue.count - 1, through: 0, by: -1) {
+            if matches(currentQueue[index]) {
+                removeFromQueue(at: index)
+            }
+        }
+    }
+
+    private func playlistManagerRepeatIsOff() -> Bool {
+        repeatMode == .off
+    }
+
 }

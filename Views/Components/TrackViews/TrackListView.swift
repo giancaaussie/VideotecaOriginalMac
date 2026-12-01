@@ -79,6 +79,15 @@ struct TrackListView: View {
                 break
             }
         }
+        .onKeyPress(keys: [.delete, .deleteForward], phases: .down) { press in
+            guard press.modifiers.contains(.command), let track = selectedTrack else { return .ignored }
+            NotificationCenter.default.post(
+                name: .moveTracksToTrash,
+                object: nil,
+                userInfo: ["tracks": [track]]
+            )
+            return .handled
+        }
         .onKeyPress(.return) {
             guard let track = selectedTrack else { return .ignored }
             if isCurrentTrack(track) {

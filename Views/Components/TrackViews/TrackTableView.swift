@@ -57,6 +57,17 @@ struct TrackTableView: View {
     var body: some View {
         tableView
             .focused($isTableFocused)
+            .onKeyPress(keys: [.delete, .deleteForward], phases: .down) { press in
+                guard press.modifiers.contains(.command) else { return .ignored }
+                let selectedTracks = displayedTracks.filter { selection.contains($0.id) }
+                guard !selectedTracks.isEmpty else { return .ignored }
+                NotificationCenter.default.post(
+                    name: .moveTracksToTrash,
+                    object: nil,
+                    userInfo: ["tracks": selectedTracks]
+                )
+                return .handled
+            }
             .contextMenu(forSelectionType: Track.ID.self) { selectedIDs in
                 let selectedTracks = displayedTracks.filter { selectedIDs.contains($0.id) }
                 if !selectedTracks.isEmpty {

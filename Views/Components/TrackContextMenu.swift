@@ -22,6 +22,7 @@ enum TrackContextMenu {
         items.append(createEditMetadataItem(for: [track]))
         
         items.append(createRevealInFinderItem(for: track))
+        items.append(createMoveToTrashItem(for: [track]))
         
         items.append(.divider)
         
@@ -68,6 +69,7 @@ enum TrackContextMenu {
         
         items.append(.divider)
         items.append(createEditMetadataItem(for: tracks))
+        items.append(createMoveToTrashItem(for: tracks))
         items.append(.divider)
         
         items.append(contentsOf: createBulkPlaylistItems(
@@ -408,6 +410,20 @@ enum TrackContextMenu {
         }
         
         return items
+    }
+    
+    private static func createMoveToTrashItem(for tracks: [Track]) -> ContextMenuItem {
+        .button(
+            title: String(localized: "Mover a la Papelera…"),
+            icon: Icons.trash,
+            role: .destructive
+        ) {
+            NotificationCenter.default.post(
+                name: .moveTracksToTrash,
+                object: nil,
+                userInfo: ["tracks": tracks]
+            )
+        }
     }
     
     enum MenuContext {

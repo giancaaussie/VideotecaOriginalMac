@@ -58,6 +58,13 @@ struct HomeView: View {
         return false
     }
 
+    private var isDownloaderSelected: Bool {
+        if case .fixed(.downloader) = selectedSidebarItem?.source {
+            return true
+        }
+        return false
+    }
+
     var body: some View {
         ZStack {
                 // Base content (always rendered)
@@ -68,7 +75,7 @@ struct HomeView: View {
                             switch type {
                             case .discover:
                                 discoverView
-                            case .giancapalooza:
+                            case .giancapalooza, .downloader:
                                 // The live WKWebView is kept mounted below so tab
                                 // switches and window resizes stay instantaneous.
                                 Color.clear
@@ -112,9 +119,16 @@ struct HomeView: View {
                     .allowsHitTesting(isGiancapaloozaSelected && homeDetail == nil)
                     .accessibilityHidden(!(isGiancapaloozaSelected && homeDetail == nil))
                     .zIndex(isGiancapaloozaSelected && homeDetail == nil ? 2 : 0)
+
+                VideotecaDownloaderView()
+                    .opacity(isDownloaderSelected && homeDetail == nil ? 1 : 0)
+                    .allowsHitTesting(isDownloaderSelected && homeDetail == nil)
+                    .accessibilityHidden(!(isDownloaderSelected && homeDetail == nil))
+                    .zIndex(isDownloaderSelected && homeDetail == nil ? 3 : 0)
         }
         .onAppear {
             GiancapaloozaServerManager.shared.prepare()
+            VideotecaServerManager.shared.prepare()
         }
         .onChange(of: selectedSidebarItem) { _, newItem in
                 homeDetail = nil

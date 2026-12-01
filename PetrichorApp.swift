@@ -298,6 +298,10 @@ extension PetrichorApp {
                 NotificationCenter.default.post(name: .editSelectedTrackMetadata, object: nil)
             }
             .keyboardShortcut("i", modifiers: [.command, .option])
+
+            Button("Mover a la Papelera…") {
+                NotificationCenter.default.post(name: .moveTracksToTrash, object: nil)
+            }
         }
     }
 

@@ -63,6 +63,7 @@ class LibraryManager: ObservableObject {
 
     // MARK: - Private/Internal Properties
     private var fileWatcherTimer: Timer?
+    private var trashRefreshTimer: Timer?
     internal var discoverExpiryTimer: Timer?
 
     /// A Discover load that stood down rather than publish against a mid-rewrite smart
@@ -146,6 +147,7 @@ class LibraryManager: ObservableObject {
             
             await MainActor.run {
                 startFileWatcher()
+                startTrashRefreshWatcher()
                 startDiscoverExpiryTimer()
             }
         }
@@ -234,6 +236,7 @@ class LibraryManager: ObservableObject {
 
     deinit {
         fileWatcherTimer?.invalidate()
+        trashRefreshTimer?.invalidate()
         stopDiscoverExpiryTimer()
         discoverLoadTask?.cancel()
         releaseSecurityScopedFolderAccess()
@@ -381,6 +384,15 @@ class LibraryManager: ObservableObject {
     }
 
     // MARK: - File Watching
+
+    private func startTrashRefreshWatcher() {
+        trashRefreshTimer?.invalidate()
+        trashRefreshTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                self?.reloadIfExternalTrashOccurred()
+            }
+        }
+    }
 
     private func startFileWatcher() {
         // Cancel any existing timer

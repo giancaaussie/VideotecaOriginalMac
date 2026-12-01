@@ -33,6 +33,7 @@ struct HomeSidebarItem: SidebarItem {
         case giancapalooza
         case tracks
         case favorites
+        case downloader
 
         var stableID: UUID {
             switch self {
@@ -44,6 +45,8 @@ struct HomeSidebarItem: SidebarItem {
                 return makeStableID("00000000-0000-0000-0000-000000000001")
             case .favorites:
                 return makeStableID("00000000-0000-0000-0000-00000000000B")
+            case .downloader:
+                return makeStableID("00000000-0000-0000-0000-00000000000C")
             }
         }
 
@@ -60,6 +63,7 @@ struct HomeSidebarItem: SidebarItem {
             case .giancapalooza: return String(localized: "Giancapalooza")
             case .tracks: return String(localized: "Temas")
             case .favorites: return String(localized: "Favoritos")
+            case .downloader: return String(localized: "Downloader")
             }
         }
 
@@ -69,6 +73,7 @@ struct HomeSidebarItem: SidebarItem {
             case .giancapalooza: return Icons.ticketFill
             case .tracks: return Icons.musicNote
             case .favorites: return Icons.starFill
+            case .downloader: return Icons.arrowDownCircleFill
             }
         }
     }
@@ -84,8 +89,9 @@ struct HomeSidebarItem: SidebarItem {
         self.title = type.title
         self.icon = type.icon
         self.subtitle = nil
-        // Discover and Giancapalooza have no count; Temas and Favoritos show a live count.
-        self.count = (type == .tracks || type == .favorites) ? trackCount : nil
+        // Discover and Giancapalooza have no count; Temas, Favoritos and Downloader
+        // show a live count (Downloader only when there is something to confirm).
+        self.count = (type == .tracks || type == .favorites || type == .downloader) ? trackCount : nil
     }
 
     // Init for pinned items.
