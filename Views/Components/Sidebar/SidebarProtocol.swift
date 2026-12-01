@@ -50,8 +50,8 @@ struct HomeSidebarItem: SidebarItem {
 
         var title: String {
             switch self {
-            case .discover: return String(localized: "Discover")
-            case .tracks: return String(localized: "Tracks")
+            case .discover: return String(localized: "Descubrir")
+            case .tracks: return String(localized: "Temas")
             }
         }
 
@@ -82,7 +82,7 @@ struct HomeSidebarItem: SidebarItem {
         case .discover:
             self.subtitle = nil
         case .tracks:
-            self.subtitle = String(localized: "\(trackCount ?? 0) songs")
+            self.subtitle = String(localized: "\(trackCount ?? 0) temas")
         }
     }
 
@@ -101,7 +101,7 @@ struct HomeSidebarItem: SidebarItem {
             self.subtitle = filterType.itemCountLabel(count)
         } else {
             self.title = playlist.map(DefaultPlaylists.displayName) ?? pinnedItem.displayName
-            self.subtitle = String(localized: "\(count) songs")
+            self.subtitle = String(localized: "\(count) temas")
         }
 
         self.icon = HomeSidebarItem.deriveIcon(for: pinnedItem, playlist: playlist)

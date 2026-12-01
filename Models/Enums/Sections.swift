@@ -10,7 +10,7 @@ enum Sections: String, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .home: return String(localized: "Home")
+        case .home: return String(localized: "Inicio")
         case .library: return String(localized: "Library")
         case .genres: return String(localized: "Genres")
         case .folders: return String(localized: "Folders")

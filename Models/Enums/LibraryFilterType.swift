@@ -125,13 +125,13 @@ enum LibraryFilterType: String, CaseIterable {
     /// Entity count for a pinned category's subtitle; a category resolves to a grid, not tracks.
     func itemCountLabel(_ count: Int) -> String {
         switch self {
-        case .artists: return String(localized: "\(count) artists")
-        case .albums: return String(localized: "\(count) albums")
-        case .albumArtists: return String(localized: "\(count) album artists")
-        case .composers: return String(localized: "\(count) composers")
-        case .genres: return String(localized: "\(count) genres")
-        case .decades: return String(localized: "\(count) decades")
-        case .years: return String(localized: "\(count) years")
+        case .artists: return String(localized: "\(count) artistas")
+        case .albums: return String(localized: "\(count) álbumes")
+        case .albumArtists: return String(localized: "\(count) artistas de álbum")
+        case .composers: return String(localized: "\(count) compositores")
+        case .genres: return String(localized: "\(count) géneros")
+        case .decades: return String(localized: "\(count) décadas")
+        case .years: return String(localized: "\(count) años")
         }
     }
 

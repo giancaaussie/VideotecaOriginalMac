@@ -79,7 +79,7 @@ struct HomeView: View {
                         emptySelectionView
                     }
                 }
-                .navigationTitle(selectedSidebarItem?.title ?? String(localized: "Home"))
+                .navigationTitle(selectedSidebarItem?.title ?? String(localized: "Inicio"))
                 .navigationSubtitle("")
 
                 // Detail overlay: any entity, or a playlist tile from Discover.
@@ -147,7 +147,7 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 0) {
             // Header
             TrackListHeader(
-                title: String(localized: "All tracks"),
+                title: String(localized: "Todos los temas"),
                 sortOrder: $trackTableSortOrder,
                 tableRowSize: $trackTableRowSize
             )

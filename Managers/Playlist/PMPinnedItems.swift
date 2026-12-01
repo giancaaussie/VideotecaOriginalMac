@@ -75,7 +75,7 @@ extension PlaylistManager {
         let isPinned = isPlaylistPinned(playlist)
         
         return .button(
-            title: isPinned ? String(localized: "Remove from Home") : String(localized: "Pin to Home"),
+            title: isPinned ? String(localized: "Quitar de Inicio") : String(localized: "Fijar en Inicio"),
             role: nil
         ) {
                 Task {

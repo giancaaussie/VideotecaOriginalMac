@@ -269,7 +269,7 @@ extension LibraryManager {
     /// One title and one Task wrapper for every pin toggle, whatever is being pinned.
     func pinToggleMenuItem(isPinned: Bool, toggle: @escaping () async -> Void) -> ContextMenuItem {
         .button(
-            title: isPinned ? String(localized: "Remove from Home") : String(localized: "Pin to Home"),
+            title: isPinned ? String(localized: "Quitar de Inicio") : String(localized: "Fijar en Inicio"),
             role: nil
         ) {
             Task { await toggle() }

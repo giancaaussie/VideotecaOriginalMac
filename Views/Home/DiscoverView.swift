@@ -12,7 +12,7 @@ private struct DiscoverInitialScanBanner: View {
                 ActivityAnimation(size: .small)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Discover will populate when scanning finishes")
+                    Text("Descubrir se llenará cuando termine el escaneo")
                         .font(.system(size: 13, weight: .semibold))
 
                     Text(statusText)
@@ -31,7 +31,7 @@ private struct DiscoverInitialScanBanner: View {
 
     private var statusText: String {
         libraryManager.scanStatusMessage.isEmpty
-            ? String(localized: "Discover will finish loading when the scan completes.")
+            ? String(localized: "Descubrir terminará de cargar cuando se complete el escaneo.")
             : libraryManager.scanStatusMessage
     }
 }
@@ -88,6 +88,10 @@ struct DiscoverView: View {
     @State private var trackTableSortOrder = [KeyPathComparator(\Track.title)]
     @State private var metrics: EntityListMetrics = .regular
     @State private var recentlyPlayedIsStale = false
+    @State private var homeGenres: [LibraryFilterItem] = []
+    @State private var recentlyAddedTracks: [Track] = []
+    @State private var rediscoverPool: [Track] = []
+    @State private var rediscoverSeed = Int(Calendar.current.ordinality(of: .day, in: .era, for: Date()) ?? 1)
 
     init(
         libraryManager: LibraryManager,
@@ -126,13 +130,40 @@ struct DiscoverView: View {
             ScrollViewReader { proxy in
                 ScrollView(.vertical) {
                     LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
+                        DiscoverHeroBanner(
+                            trackCount: libraryManager.totalTrackCount,
+                            artistCount: libraryManager.artistCount,
+                            genreCount: homeGenres.count,
+                            onSurprise: surpriseMe
+                        )
+
+                        if !homeGenres.isEmpty {
+                            Section {
+                                DiscoverGenreRow(genres: homeGenres, onSelect: openGenre)
+                            } header: {
+                                EntityListHeader(title: String(localized: "Tus géneros"), metrics: metrics)
+                            }
+                        }
+
                         Section {
                             featuredRow
                         } header: {
-                            EntityListHeader(title: String(localized: "Featured"), metrics: metrics) {
-                                refreshButton(help: String(localized: "Refresh featured picks")) {
+                            EntityListHeader(title: String(localized: "Destacados"), metrics: metrics) {
+                                refreshButton(help: String(localized: "Actualizar destacados")) {
                                     Task { await libraryManager.refreshFeatured() }
                                 }
+                            }
+                        }
+
+                        if !recentlyAddedTracks.isEmpty {
+                            Section {
+                                DiscoverTrackRow(
+                                    tracks: recentlyAddedTracks,
+                                    emptyMessage: String(localized: "Aún no hay temas recientes"),
+                                    onPlay: playHomeTrack
+                                )
+                            } header: {
+                                EntityListHeader(title: String(localized: "Recién agregados"), metrics: metrics)
                             }
                         }
 
@@ -140,7 +171,21 @@ struct DiscoverView: View {
                             Section {
                                 recentlyPlayedRow
                             } header: {
-                                EntityListHeader(title: String(localized: "Recently Played"), metrics: metrics)
+                                EntityListHeader(title: String(localized: "Escuchado recientemente"), metrics: metrics)
+                            }
+                        }
+
+                        Section {
+                            DiscoverTrackRow(
+                                tracks: rediscoverTracks,
+                                emptyMessage: String(localized: "No hay joyas por redescubrir por ahora"),
+                                onPlay: playHomeTrack
+                            )
+                        } header: {
+                            EntityListHeader(title: String(localized: "Joyas para redescubrir"), metrics: metrics) {
+                                refreshButton(help: String(localized: "Mezclar otras joyas")) {
+                                    rediscoverSeed &+= 17
+                                }
                             }
                         }
 
@@ -148,7 +193,7 @@ struct DiscoverView: View {
                             Section {
                                 mostLovedRow
                             } header: {
-                                EntityListHeader(title: String(localized: "Most Loved & Played"), metrics: metrics)
+                                EntityListHeader(title: String(localized: "Favoritos y más escuchados"), metrics: metrics)
                             }
                         }
 
@@ -174,6 +219,7 @@ struct DiscoverView: View {
         }
         .task {
             await libraryManager.loadDiscover()
+            loadHomeExtras()
         }
         // Refreshing on screen would reshuffle tiles under the user, so mark it stale and
         // settle when Discover next becomes visible. Most Loved & Played tracks its own
@@ -205,6 +251,7 @@ struct DiscoverView: View {
                 recentlyPlayedIsStale = false
                 Task { await libraryManager.reloadDiscoverRecentlyPlayed() }
             }
+            loadHomeExtras()
         }
     }
 
@@ -215,7 +262,7 @@ struct DiscoverView: View {
             entities: viewModel.featuredSection.entities,
             state: listState(
                 for: viewModel.featuredSection,
-                emptyMessage: String(localized: "Add more music to see featured picks")
+                emptyMessage: String(localized: "Agrega más música para ver destacados")
             ),
             metrics: metrics,
             onSelectEntity: select,
@@ -228,7 +275,7 @@ struct DiscoverView: View {
             entities: viewModel.recentlyPlayedSection.entities,
             state: listState(
                 for: viewModel.recentlyPlayedSection,
-                emptyMessage: String(localized: "Play something to see it here")
+                emptyMessage: String(localized: "Reproduce algo para verlo aquí")
             ),
             metrics: metrics,
             onSelectEntity: select,
@@ -241,7 +288,7 @@ struct DiscoverView: View {
             entities: viewModel.mostLovedSection.entities,
             state: listState(
                 for: viewModel.mostLovedSection,
-                emptyMessage: String(localized: "Play or favourite some music to see it here")
+                emptyMessage: String(localized: "Reproduce o marca favoritos para verlos aquí")
             ),
             metrics: metrics,
             onSelectEntity: select,
@@ -266,11 +313,11 @@ struct DiscoverView: View {
     /// already covers rows scrolling under it.
     private var freshMusicHeader: some View {
         TrackListHeader(
-            title: String(localized: "Fresh Music"),
+            title: String(localized: "Música nueva"),
             sortOrder: $trackTableSortOrder,
             tableRowSize: $trackTableRowSize
         ) {
-            refreshButton(help: String(localized: "Refresh fresh music")) {
+            refreshButton(help: String(localized: "Actualizar música nueva")) {
                 Task { await libraryManager.refreshFreshMusic() }
             }
         }
@@ -318,10 +365,10 @@ struct DiscoverView: View {
                 .font(.system(size: 32))
                 .foregroundColor(.gray)
 
-            Text("No undiscovered tracks")
+            Text("No hay temas por descubrir")
                 .font(.headline)
 
-            Text("You've played all tracks in your library!")
+            Text("¡Ya reproduciste todos los temas de tu biblioteca!")
                 .font(.subheadline)
                 .foregroundColor(.secondary)
         }
@@ -348,6 +395,52 @@ struct DiscoverView: View {
             return [playlistManager.createPinContextMenuItem(for: playlist)]
         }
         return libraryManager.contextMenuItems(for: entity)
+    }
+
+    private var rediscoverTracks: [Track] {
+        var generator = SplitMix64(state: UInt64(bitPattern: Int64(rediscoverSeed)))
+        return Array(rediscoverPool.shuffled(using: &generator).prefix(16))
+    }
+
+    private func loadHomeExtras() {
+        homeGenres = libraryManager.getLibraryFilterItems(for: .genres)
+            .filter { $0.name != LibraryFilterType.genres.unknownPlaceholder }
+            .sorted { $0.count > $1.count }
+        recentlyAddedTracks = libraryManager.databaseManager.getRecentlyAddedTracks(limit: 16)
+        rediscoverPool = libraryManager.databaseManager.getRediscoverGemTracks()
+    }
+
+    private func surpriseMe() {
+        let tracks = libraryManager.tracks.isEmpty
+            ? libraryManager.databaseManager.getAllTracks()
+            : libraryManager.tracks
+        guard let start = tracks.randomElement() else { return }
+        playlistManager.isShuffleEnabled = true
+        playlistManager.playTrack(start, fromTracks: tracks)
+    }
+
+    private func playHomeTrack(_ track: Track) {
+        // Play the chosen song and queue the rest of the visible row around it.
+        let context: [Track]
+        if let id = track.trackId, recentlyAddedTracks.contains(where: { $0.trackId == id }) {
+            context = recentlyAddedTracks
+        } else if let id = track.trackId, rediscoverTracks.contains(where: { $0.trackId == id }) {
+            context = rediscoverTracks
+        } else {
+            context = [track]
+        }
+        playlistManager.playTrack(track, fromTracks: context)
+    }
+
+    private func openGenre(_ item: LibraryFilterItem) {
+        NotificationCenter.default.post(
+            name: .goToLibraryFilter,
+            object: nil,
+            userInfo: [
+                "filterType": LibraryFilterType.genres,
+                "filterValue": item.name
+            ]
+        )
     }
 
     private func refreshButton(help: String, action: @escaping () -> Void) -> some View {

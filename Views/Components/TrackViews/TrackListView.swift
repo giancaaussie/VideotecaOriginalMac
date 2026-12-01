@@ -93,7 +93,7 @@ struct TrackListView: View {
             }
             return .handled
         }
-        .accessibilityLabel(String(localized: "Fresh Music"))
+        .accessibilityLabel(String(localized: "Música nueva"))
         .accessibilityValue(selectedTrack.map(accessibilityDescription) ?? "")
         .onAppear(perform: initializeSortedTracks)
         .onChange(of: tracks) { _, newTracks in

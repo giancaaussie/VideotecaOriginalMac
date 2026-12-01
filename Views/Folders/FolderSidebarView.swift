@@ -235,13 +235,13 @@ private struct FolderNodeRow: View {
         // Only folders with their own tracks can be pinned; a pinned folder can always unpin.
         let isPinned = libraryManager.isFolderPinned(path: node.url.path)
         if isPinned {
-            Button(String(localized: "Remove from Home")) {
+            Button(String(localized: "Quitar de Inicio")) {
                 Task {
                     await libraryManager.unpinFolder(path: node.url.path)
                 }
             }
         } else if node.displayTrackCount > 0 {
-            Button(String(localized: "Pin to Home")) {
+            Button(String(localized: "Fijar en Inicio")) {
                 Task {
                     await libraryManager.pinFolder(path: node.url.path, name: node.name)
                 }

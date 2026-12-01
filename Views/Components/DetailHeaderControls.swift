@@ -36,7 +36,7 @@ struct DetailHeaderControls<Trailing: View>: View {
                     .frame(width: 27, height: 27)
             }
             .adaptiveCircularButtonStyle()
-            .help(isPinned ? String(localized: "Remove from Home") : String(localized: "Pin to Home"))
+            .help(isPinned ? String(localized: "Quitar de Inicio") : String(localized: "Fijar en Inicio"))
 
             if showsPlaybackControls {
                 controlButton(title: "Play", icon: Icons.playFill, action: onPlay)

@@ -201,7 +201,7 @@ struct HomeSidebarView: View {
 
         // Pinned library item (artist/album/etc.): just unpin.
         return [
-            .button(title: String(localized: "Remove from Home"), role: nil) {
+            .button(title: String(localized: "Quitar de Inicio"), role: nil) {
                 Task {
                     await libraryManager.removePinnedItem(pinnedItem)
                 }
@@ -229,7 +229,7 @@ struct HomeSidebarView: View {
                         .foregroundColor(selectedItem?.id == item.id ? .white.opacity(0.8) : .secondary)
                 })
                 .buttonStyle(.plain)
-                .help("Remove from Home")
+                .help("Quitar de Inicio")
             )
         }
         return AnyView(EmptyView())
