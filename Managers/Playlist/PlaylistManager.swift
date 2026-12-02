@@ -89,7 +89,10 @@ class PlaylistManager: ObservableObject {
     func setLibraryManager(_ manager: LibraryManager) {
         self.libraryManager = manager
         Logger.info("Library manager set, loading playlists...")
-        loadPlaylists()
+        // Don't block window creation on the playlist read.
+        Task.detached(priority: .utility) { [weak self] in
+            await self?.loadPlaylistsAsync()
+        }
     }
 
     // MARK: - Convenience Methods
@@ -148,13 +151,20 @@ class PlaylistManager: ObservableObject {
     
     /// Load all playlists from database
     func loadPlaylists() {
+        Task.detached(priority: .utility) { [weak self] in
+            await self?.loadPlaylistsAsync()
+        }
+    }
+
+    private func loadPlaylistsAsync() async {
         guard let dbManager = libraryManager?.databaseManager else {
             return
         }
-        
-        playlists = sortPlaylists(dbManager.loadAllPlaylists())
-
-        updateSmartPlaylistCounts()
+        let loaded = dbManager.loadAllPlaylists()
+        await MainActor.run {
+            self.playlists = self.sortPlaylists(loaded)
+            self.updateSmartPlaylistCounts()
+        }
     }
 
     @discardableResult

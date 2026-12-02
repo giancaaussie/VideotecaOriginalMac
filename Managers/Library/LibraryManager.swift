@@ -112,6 +112,10 @@ class LibraryManager: ObservableObject {
     // Keys for UserDefaults
     internal enum UserDefaultsKeys {
         static let autoScanInterval = "autoScanInterval"
+        static let lastTotalTrackCount = "lastTotalTrackCount"
+        static let lastFavoriteTrackCount = "lastFavoriteTrackCount"
+        static let lastArtistCount = "lastArtistCount"
+        static let lastAlbumCount = "lastAlbumCount"
     }
 
     private var autoScanInterval: AutoScanInterval {
@@ -138,15 +142,20 @@ class LibraryManager: ObservableObject {
             .receive(on: DispatchQueue.main)
             .assign(to: &$scanStatusMessage)
 
-        loadMusicLibrary()
-        
-        pinnedItems = databaseManager.getPinnedItemsSync()
+        // Paint last-known totals immediately so the hero is not "0" while the
+        // real counts load off the main thread.
+        restoreLastKnownCounts()
 
         // Descubrir paints the last rendered rows on frame 1 (no gray skeletons).
+        // Cheap: memory-only cover lookups, no disk or SQLite.
         MainActor.assumeIsolated { restoreDiscoverSnapshot() }
+
+        // Folder bookmarks, SQLite counts and category queries run off the main
+        // thread so the window can appear and respond at once.
+        loadMusicLibrary()
         
         Task {
-            try? await Task.sleep(nanoseconds: TimeConstants.fiftyMilliseconds)
+            try? await Task.sleep(nanoseconds: 800_000_000)
             
             await MainActor.run {
                 startFileWatcher()
@@ -156,7 +165,7 @@ class LibraryManager: ObservableObject {
         }
 
         Task {
-            try? await Task.sleep(nanoseconds: TimeConstants.fiftyMilliseconds)
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
             let didRunMigration = await databaseManager.runPendingBackgroundMigrations()
             await MainActor.run {
                 // A migration that ran (e.g. the v12 album-artist backfill) can change
@@ -258,14 +267,39 @@ class LibraryManager: ObservableObject {
     }
 
     internal func updateTotalCounts(notify: Bool = true) {
-        totalTrackCount = databaseManager.getTotalTrackCount()
-        favoriteTrackCount = databaseManager.getFavoriteTrackCount()
-        artistCount = databaseManager.getArtistCount()
-        albumCount = databaseManager.getAlbumCount()
+        applyTotalCounts(
+            total: databaseManager.getTotalTrackCount(),
+            favorites: databaseManager.getFavoriteTrackCount(),
+            artists: databaseManager.getArtistCount(),
+            albums: databaseManager.getAlbumCount(),
+            notify: notify
+        )
+    }
+
+    internal func applyTotalCounts(total: Int, favorites: Int, artists: Int, albums: Int, notify: Bool = true) {
+        totalTrackCount = total
+        favoriteTrackCount = favorites
+        artistCount = artists
+        albumCount = albums
+        persistLastKnownCounts()
 
         if notify {
             NotificationCenter.default.post(name: .libraryDataDidChange, object: nil)
         }
+    }
+
+    private func restoreLastKnownCounts() {
+        totalTrackCount = userDefaults.integer(forKey: UserDefaultsKeys.lastTotalTrackCount)
+        favoriteTrackCount = userDefaults.integer(forKey: UserDefaultsKeys.lastFavoriteTrackCount)
+        artistCount = userDefaults.integer(forKey: UserDefaultsKeys.lastArtistCount)
+        albumCount = userDefaults.integer(forKey: UserDefaultsKeys.lastAlbumCount)
+    }
+
+    private func persistLastKnownCounts() {
+        userDefaults.set(totalTrackCount, forKey: UserDefaultsKeys.lastTotalTrackCount)
+        userDefaults.set(favoriteTrackCount, forKey: UserDefaultsKeys.lastFavoriteTrackCount)
+        userDefaults.set(artistCount, forKey: UserDefaultsKeys.lastArtistCount)
+        userDefaults.set(albumCount, forKey: UserDefaultsKeys.lastAlbumCount)
     }
     
     /// Debounced library reload to coalesce rapid completion events

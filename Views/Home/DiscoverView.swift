@@ -123,17 +123,13 @@ struct DiscoverView: View {
     @MainActor
     private static func bootstrap(_ libraryManager: LibraryManager) -> Bootstrap {
         if let bootCache { return bootCache }
-        // Waits for the launch preload of the 15 HD genre tiles (a few ms once cached), so
-        // Destacados and Géneros paint real covers on frame 1.
-        GenreArtworkStore.shared.preload()
-        let db = libraryManager.databaseManager
-        let boot = Bootstrap(
-            genres: homeGenreItems(libraryManager),
-            recentlyAdded: db.getRecentlyAddedTracks(limit: 16),
-            rediscover: db.getRediscoverGemTracks()
-        )
-        bootCache = boot
-        return boot
+        // Never block the first frame on SQLite or tile I/O. Cached genres (or an
+        // empty list) paint immediately; `loadHomeExtras()` fills the rows off-main.
+        let genres = libraryManager.cachedLibraryFilterItems(for: .genres).map {
+            $0.filter { $0.name != LibraryFilterType.genres.unknownPlaceholder }
+                .sorted { $0.count > $1.count }
+        } ?? []
+        return Bootstrap(genres: genres, recentlyAdded: [], rediscover: [])
     }
 
     private static func homeGenreItems(_ libraryManager: LibraryManager) -> [LibraryFilterItem] {
@@ -457,10 +453,26 @@ struct DiscoverView: View {
     }
 
     private func loadHomeExtras() {
-        let genres = Self.homeGenreItems(libraryManager)
-        if !genres.isEmpty || homeGenres.isEmpty { homeGenres = genres }
-        recentlyAddedTracks = libraryManager.databaseManager.getRecentlyAddedTracks(limit: 16)
-        rediscoverPool = libraryManager.databaseManager.getRediscoverGemTracks()
+        if let cached = libraryManager.cachedLibraryFilterItems(for: .genres) {
+            let genres = cached
+                .filter { $0.name != LibraryFilterType.genres.unknownPlaceholder }
+                .sorted { $0.count > $1.count }
+            if !genres.isEmpty || homeGenres.isEmpty { homeGenres = genres }
+        }
+        let db = libraryManager.databaseManager
+        let manager = libraryManager
+        Task.detached(priority: .userInitiated) {
+            GenreArtworkStore.shared.preload()
+            let genres = Self.homeGenreItems(manager)
+            let recent = db.getRecentlyAddedTracks(limit: 16)
+            let rediscover = db.getRediscoverGemTracks()
+            await MainActor.run {
+                if !genres.isEmpty || homeGenres.isEmpty { homeGenres = genres }
+                recentlyAddedTracks = recent
+                rediscoverPool = rediscover
+                Self.bootCache = Bootstrap(genres: genres, recentlyAdded: recent, rediscover: rediscover)
+            }
+        }
     }
 
     private func surpriseMe() {

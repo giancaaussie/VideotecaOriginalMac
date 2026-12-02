@@ -23,10 +23,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, SPUUpdaterDelegate {
     }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
-        // HD genre covers: 15 small Retina tiles read before the first frame (a few ms;
-        // made once from the 2048² originals on the very first run), so every genre view,
-        // whichever opens first, has its real cover from frame 1.
-        GenreArtworkStore.shared.preload()
+        // HD genre covers: start reading the 15 Retina tiles immediately, but never
+        // block the first frame. Discover/Géneros pick them up as soon as they land.
+        Task.detached(priority: .userInitiated) {
+            GenreArtworkStore.shared.preload()
+        }
 
         // Register UserDefaults with default settings
         AppDelegate.registerUserDefaultsDefaults()

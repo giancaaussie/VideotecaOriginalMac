@@ -7,6 +7,11 @@ struct VideotecaApp: App {
     var appDelegate
 
     init() {
+        // Kick the 15 HD genre tiles off the main thread before anything else, so
+        // they are ready (or nearly ready) when the first Discover frame paints.
+        Task.detached(priority: .userInitiated) {
+            GenreArtworkStore.shared.preload()
+        }
         // Before anything reads UserDefaults or opens the database.
         LegacyDataMigrator.runIfNeeded()
         AppDelegate.registerUserDefaultsDefaults()

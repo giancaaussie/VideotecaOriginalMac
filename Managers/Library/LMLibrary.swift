@@ -11,16 +11,51 @@ import Foundation
 extension LibraryManager {
     func loadMusicLibrary() {
         Logger.info("Loading music library from database...")
-        invalidatePendingEntityLoad()
+        // Never block the main thread on bookmark I/O or SQLite counts: a cold
+        // launch used to freeze the window for several seconds here.
+        Task.detached(priority: .userInitiated) { [weak self] in
+            await self?.loadMusicLibraryAsync()
+        }
+    }
 
-        // Clear caches
-        folderTrackCounts.removeAll()
+    private func loadMusicLibraryAsync() async {
+        await MainActor.run {
+            self.invalidatePendingEntityLoad()
+            self.folderTrackCounts.removeAll()
+        }
 
-        // Load folders and resolve their bookmarks
+        let resolution = resolveWatchedFolders()
+        let pins = databaseManager.getPinnedItemsSync()
+        let total = databaseManager.getTotalTrackCount()
+        let favorites = databaseManager.getFavoriteTrackCount()
+        let artists = databaseManager.getArtistCount()
+        let albums = databaseManager.getAlbumCount()
+
+        await MainActor.run {
+            self.applyResolvedLibrary(
+                resolution,
+                pinnedItems: pins,
+                total: total,
+                favorites: favorites,
+                artists: artists,
+                albums: albums
+            )
+        }
+    }
+
+    private struct FolderResolution {
+        let resolvedFolders: [Folder]
+        let bookmarkUpdates: [(folderId: Int64, path: String, data: Data)]
+        let relocatedFolderNames: [String]
+        let relocateErrors: [String]
+    }
+
+    private func resolveWatchedFolders() -> FolderResolution {
         let dbFolders = databaseManager.getAllFolders()
         var resolvedFolders: [Folder] = []
         var bookmarkUpdates: [(folderId: Int64, path: String, data: Data)] = []
         var relocatedFolderNames: [String] = []
+        var relocateErrors: [String] = []
 
         for folder in dbFolders {
             var folderAccessible = false
@@ -59,10 +94,7 @@ extension LibraryManager {
                                     "Failed to relocate watched folder from \(storedPath) " +
                                     "to \(resolvedPath): \(error)"
                                 )
-                                NotificationManager.shared.addMessage(
-                                    .error,
-                                    String(localized: "Could not update the location of '\(folder.name)'")
-                                )
+                                relocateErrors.append(folder.name)
                                 continue
                             }
                         } else if resolvedBookmark.isStale, let folderId = folder.id {
@@ -128,27 +160,51 @@ extension LibraryManager {
             }
         }
 
-        if !relocatedFolderNames.isEmpty {
-            pinnedItems = databaseManager.getPinnedItemsSync()
+        return FolderResolution(
+            resolvedFolders: resolvedFolders,
+            bookmarkUpdates: bookmarkUpdates,
+            relocatedFolderNames: relocatedFolderNames,
+            relocateErrors: relocateErrors
+        )
+    }
+
+    @MainActor
+    private func applyResolvedLibrary(
+        _ resolution: FolderResolution,
+        pinnedItems pins: [PinnedItem],
+        total: Int,
+        favorites: Int,
+        artists: Int,
+        albums: Int
+    ) {
+        pinnedItems = pins
+
+        if !resolution.relocatedFolderNames.isEmpty {
             AppCoordinator.shared?.playlistManager.reconcileRelocatedTracks()
-            let message = relocatedFolderNames.count == 1
-                ? String(localized: "Updated the location of '\(relocatedFolderNames[0])'")
-                : String(localized: "Updated the locations of \(relocatedFolderNames.count) music folders")
+            let message = resolution.relocatedFolderNames.count == 1
+                ? String(localized: "Updated the location of '\(resolution.relocatedFolderNames[0])'")
+                : String(localized: "Updated the locations of \(resolution.relocatedFolderNames.count) music folders")
             NotificationManager.shared.addMessage(.info, message)
         }
+        for name in resolution.relocateErrors {
+            NotificationManager.shared.addMessage(
+                .error,
+                String(localized: "Could not update the location of '\(name)'")
+            )
+        }
 
-        folders = resolvedFolders
-        releaseSecurityScopedAccess(except: Set(resolvedFolders.compactMap(\.id)))
+        folders = resolution.resolvedFolders
+        releaseSecurityScopedAccess(except: Set(resolution.resolvedFolders.compactMap(\.id)))
         tracks = []
-        
+
         loadLibraryCategories()
         updateSearchResults()
-        updateTotalCounts()
+        applyTotalCounts(total: total, favorites: favorites, artists: artists, albums: albums)
 
         Logger.info("Loaded \(folders.count) folders and \(totalTrackCount) tracks from database")
 
-        if !bookmarkUpdates.isEmpty {
-            let pendingBookmarkUpdates = bookmarkUpdates
+        if !resolution.bookmarkUpdates.isEmpty {
+            let pendingBookmarkUpdates = resolution.bookmarkUpdates
             Task {
                 for update in pendingBookmarkUpdates {
                     do {
@@ -178,7 +234,7 @@ extension LibraryManager {
         // Post notification that library is loaded
         NotificationCenter.default.post(name: NSNotification.Name("LibraryDidLoad"), object: nil)
     }
-    
+
     /// Load all tracks into memory
     func loadAllTracks() async {
         if tracks.isEmpty {

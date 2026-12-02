@@ -64,10 +64,11 @@ class DatabaseManager: ObservableObject {
             try DatabaseManager.seedDefaultPinnedItems(in: db)
         }
 
-        // Restore any photos wiped by a rebuild, then export the rest to disk
-        // off the current queue so opening the library stays snappy.
+        // Restore any photos wiped by a rebuild, then export the rest to disk.
+        // Deferred until after the first frame: this work holds `dbQueue`, and a
+        // synchronous launch read on the main thread would freeze the window.
         let queue = dbQueue
-        DispatchQueue.global(qos: .utility).async {
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1.5) {
             ArtistArtworkStore.synchronize(with: queue)
         }
     }
