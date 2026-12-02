@@ -6,7 +6,10 @@ import SwiftUI
 /// One real, actionable notice from Videoteca/Downloader/notificaciones.json
 /// (written by espejo.py / notificaciones.py). Never technical logs.
 struct VideotecaAviso: Identifiable, Hashable, Sendable {
-    enum Tipo: String, Sendable { case bajaYouTube = "baja_youtube", papeleraYTM = "papelera_ytm", sesion }
+    enum Tipo: String, Sendable {
+        case bajaYouTube = "baja_youtube", papeleraYTM = "papelera_ytm", sesion
+        case subidaPendiente = "subida_pendiente"
+    }
 
     let id: String
     let tipo: Tipo
@@ -16,6 +19,8 @@ struct VideotecaAviso: Identifiable, Hashable, Sendable {
     let origen: String
     let detalle: String
     let videoId: String
+    /// Last upload error written by subir_ytm_comet.py (empty when fine).
+    var errorSubida: String = ""
 
     var nueva: Bool { estado == "nueva" }
 }
@@ -33,6 +38,10 @@ final class VideotecaBellStore: ObservableObject {
         .appendingPathComponent("Library/Application Support/Videoteca/Downloader", isDirectory: true)
     static let archivo = carpeta.appendingPathComponent("notificaciones.json")
     static let script = carpeta.appendingPathComponent("notificaciones.py")
+    static let subir = carpeta.appendingPathComponent("subir_ytm_comet.py")
+
+    /// Status line per notice for «Subir a YT Music» (errors stay until the next try).
+    @Published private(set) var estadoSubida: [String: String] = [:]
 
     private var lastStamp = ""
     private var loop: Task<Void, Never>?
@@ -77,7 +86,8 @@ final class VideotecaBellStore: ObservableObject {
                 artista: it["artista"] as? String ?? "",
                 origen: it["origen"] as? String ?? "",
                 detalle: it["detalle"] as? String ?? "",
-                videoId: it["videoId"] as? String ?? ""
+                videoId: it["videoId"] as? String ?? (it["video_id"] as? String ?? ""),
+                errorSubida: it["error_subida"] as? String ?? ""
             )
         }
     }
@@ -115,6 +125,43 @@ final class VideotecaBellStore: ObservableObject {
                 s.reload(force: true)
                 DownloaderStore.shared.refresh()
                 AppCoordinator.shared?.libraryManager.reloadIfExternalTrashOccurred()
+            }
+        }
+    }
+
+    /// «Subir a YT Music»: subir_ytm_comet.py --notif <id> in the background (☄️ Comet Bot + OAuth).
+    func subirYTM(_ aviso: VideotecaAviso) {
+        correrSubida(aviso, ["--notif", aviso.id], timeout: 1500, mensaje: "Subiendo con Comet Bot…")
+    }
+
+    /// «Omitir»: never ask again for this videoId (subidas_omitidas.json).
+    func omitirSubida(_ aviso: VideotecaAviso) {
+        avisos.removeAll { $0.id == aviso.id }
+        correrSubida(aviso, ["--omitir", aviso.id], timeout: 30, mensaje: nil)
+    }
+
+    private func correrSubida(_ aviso: VideotecaAviso, _ args: [String], timeout: TimeInterval, mensaje: String?) {
+        guard !trabajando.contains(aviso.id) else { return }
+        trabajando.insert(aviso.id)
+        let id = aviso.id
+        if let mensaje { estadoSubida[id] = mensaje }
+        Task.detached(priority: .userInitiated) {
+            let out = DownloaderEngine.runCapture(DownloaderEngine.python, [Self.subir.path] + args,
+                                                  cwd: Self.carpeta, timeout: timeout) ?? ""
+            let linea = out.split(separator: "\n").last.map(String.init) ?? ""
+            var error: String?
+            if let data = linea.data(using: .utf8),
+               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                if (obj["ok"] as? Bool) != true { error = obj["error"] as? String ?? "No pude completar eso." }
+            } else {
+                error = "No pude completar eso (se cortó el proceso)."
+            }
+            await MainActor.run {
+                let s = VideotecaBellStore.shared
+                s.trabajando.remove(id)
+                if let error { s.estadoSubida[id] = error } else { s.estadoSubida.removeValue(forKey: id) }
+                s.reload(force: true)
+                DownloaderStore.shared.refresh()
             }
         }
     }
@@ -188,6 +235,7 @@ struct VideotecaBellPopover: View {
     private var bajas: [VideotecaAviso] { store.avisos.filter { $0.tipo == .bajaYouTube } }
     private var papelera: [VideotecaAviso] { store.avisos.filter { $0.tipo == .papeleraYTM } }
     private var sesion: [VideotecaAviso] { store.avisos.filter { $0.tipo == .sesion } }
+    private var subidas: [VideotecaAviso] { store.avisos.filter { $0.tipo == .subidaPendiente } }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -206,6 +254,7 @@ struct VideotecaBellPopover: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     if !sesion.isEmpty { seccionSesion }
+                    if !subidas.isEmpty { seccionSubidas }
                     if !bajas.isEmpty { seccionBajas }
                     if !papelera.isEmpty { seccionPapelera }
                 }
@@ -231,6 +280,35 @@ struct VideotecaBellPopover: View {
                     Text(a.titulo).font(.system(size: 13, weight: .semibold))
                     if !a.detalle.isEmpty {
                         Text(a.detalle).font(.system(size: 12)).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+        }
+    }
+
+    private var seccionSubidas: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            titulo("Bajaron sin ficha", "icloud.and.arrow.up")
+            ForEach(subidas) { a in
+                VStack(alignment: .leading, spacing: 6) {
+                    fila(a)
+                    if !a.detalle.isEmpty {
+                        Text(a.detalle).font(.system(size: 12)).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    HStack(spacing: 6) {
+                        Button("Subir a YT Music") { store.subirYTM(a) }
+                            .buttonStyle(.bordered).controlSize(.small).tint(.accentColor)
+                            .disabled(store.trabajando.contains(a.id))
+                        Button("Omitir") { store.omitirSubida(a) }
+                            .buttonStyle(.bordered).controlSize(.small)
+                            .disabled(store.trabajando.contains(a.id))
+                        if store.trabajando.contains(a.id) { ProgressView().controlSize(.small) }
+                    }
+                    if let estado = store.estadoSubida[a.id] ?? (a.errorSubida.isEmpty ? nil : a.errorSubida) {
+                        Text(estado).font(.system(size: 11.5))
+                            .foregroundStyle(store.trabajando.contains(a.id) ? Color.secondary : Color.red)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
