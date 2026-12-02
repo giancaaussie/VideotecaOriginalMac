@@ -28,15 +28,6 @@ struct DownloaderAviso: Identifiable, Hashable, Sendable {
     let texto: String
 }
 
-struct DownloaderConfirmacion: Identifiable, Hashable, Sendable {
-    let id: String
-    let title: String
-    let artist: String
-    let fileURL: URL?
-    /// Short context: the genre folder it lived in and how it was deleted.
-    var nota: String = ""
-}
-
 struct DownloaderSnapshot: Sendable, Equatable {
     enum Fase: String, Sendable, Equatable { case idle, listo, detenido, descanso, recuperando, bajando, revisando }
 
@@ -57,10 +48,9 @@ struct DownloaderSnapshot: Sendable, Equatable {
 
     var casos: [DownloaderCaso] = []
     var avisos: [DownloaderAviso] = []
-    var borradas: [DownloaderConfirmacion] = []
-    var retiradas: [DownloaderConfirmacion] = []
 
-    var pendingCount: Int { casos.count + borradas.count + retiradas.count }
+    /// Sidebar / tab badge: only actionable Recuperaciones, never background mirror lists.
+    var pendingCount: Int { casos.count }
 
     var pillText: String {
         if vivo { return "En curso" }
@@ -393,18 +383,6 @@ enum DownloaderEngine {
         }
         s.avisos = avisos
 
-        // Confirmations (same rules as confirmar_borrados.py)
-        s.borradas = pendientesBorradasMac().map {
-            DownloaderConfirmacion(id: $0.ident, title: $0.title, artist: $0.artist,
-                                   fileURL: indice.buscar(artist: $0.artist, title: $0.title, hint: $0.path),
-                                   nota: $0.nota)
-        }
-        s.retiradas = pendientesRetiradasYTM().map {
-            DownloaderConfirmacion(id: $0.ident, title: $0.title, artist: $0.artist,
-                                   fileURL: indice.buscar(artist: $0.artist, title: $0.title, hint: $0.path),
-                                   nota: $0.nota)
-        }
-
         // Status lines
         let falt = jsonObject(pendMusica) as? [String: Any] ?? [:]
         var nFaltantes: Int?
@@ -713,7 +691,7 @@ enum DownloaderEngine {
 
     /// Runs `confirmar_borrados.py --detectar-finder` (same rules descargar_faltantes.py uses):
     /// files that were in the Mac inventory and are gone from disk become pending
-    /// «Borradas en Mac» (origen "finder"). Returns how many new ones it recorded.
+    /// Records Finder / ⌘⌫ deletions into borradas_mac.json for the background mirror (espejo.py). Returns how many new ones it recorded.
     @discardableResult
     static func detectarBorradasFinder(force: Bool = false) -> Int {
         finderLock.lock()
@@ -745,7 +723,7 @@ enum DownloaderEngine {
 
     /// After ⌘⌫ in the app: take the songs out of their genre playlist and Videoteca 🌌 in
     /// YouTube Music (espejo.py, local session first). Offline, they stay pending in
-    /// borradas_mac.json and show in Downloader → Borradas en Mac.
+    /// borradas_mac.json so the background mirror and the 🔔 bell can pick them up.
     static func sacarBorradasDeYTM(ids: [String]) {
         let clean = ids.filter { !$0.isEmpty }
         guard !clean.isEmpty else { return }

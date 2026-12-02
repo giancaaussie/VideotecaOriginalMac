@@ -153,8 +153,8 @@ extension LibraryManager {
     private static var isReconcilingFinder = false
 
     /// Notices songs deleted outside Videoteca (Finder, Terminal…): records them in
-    /// borradas_mac.json as pending (origen "finder") so they show in Downloader →
-    /// Borradas en Mac and never get downloaded again, and drops their ghost rows
+    /// borradas_mac.json as pending (origen "finder") so the background mirror
+    /// (espejo.py) and the 🔔 bell can pick them up and they never get downloaded again, and drops their ghost rows
     /// from videoteca.db. Moved or replaced copies of the same song are not counted.
     @MainActor
     func reconcileFinderDeletions(force: Bool = false) async {

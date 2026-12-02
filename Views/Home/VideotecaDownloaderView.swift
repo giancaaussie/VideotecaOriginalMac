@@ -1,7 +1,7 @@
 import AVFoundation
 import SwiftUI
 
-/// 100 % native Downloader: status, live progress and the four review tabs.
+/// 100 % native Downloader: status, live progress and the Descargas / Recuperaciones tabs.
 /// Reads Videoteca/Downloader's files straight from disk through `DownloaderStore` (no server, no web view).
 struct VideotecaDownloaderView: View {
     /// Whether the Downloader is on screen (refreshes every 2 s then, every 15 s otherwise).
@@ -12,14 +12,12 @@ struct VideotecaDownloaderView: View {
     @State private var pregunta: Pregunta?
 
     enum Tab: String, CaseIterable, Identifiable {
-        case descargas, recup, borradas, retiradas
+        case descargas, recup
         var id: String { rawValue }
         var titulo: String {
             switch self {
             case .descargas: return "Descargas"
             case .recup: return "Recuperaciones"
-            case .borradas: return "Borradas en Mac"
-            case .retiradas: return "Retiradas de YT Music"
             }
         }
     }
@@ -147,8 +145,6 @@ struct VideotecaDownloaderView: View {
     @ViewBuilder private var notaLinks: some View {
         let links: [(String, Tab)] = [
             s.casos.isEmpty ? nil : ("Hay \(s.casos.count) \(s.casos.count == 1 ? "canción para recuperar" : "canciones para recuperar").", Tab.recup),
-            s.borradas.isEmpty ? nil : ("Hay \(s.borradas.count) \(s.borradas.count == 1 ? "canción borrada en tu Mac" : "canciones borradas en tu Mac") por confirmar.", Tab.borradas),
-            s.retiradas.isEmpty ? nil : ("Hay \(s.retiradas.count) \(s.retiradas.count == 1 ? "canción salida de YouTube Music" : "canciones salidas de YouTube Music") por confirmar.", Tab.retiradas),
         ].compactMap { $0 }
         if !s.nota.isEmpty || !links.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
@@ -237,8 +233,6 @@ struct VideotecaDownloaderView: View {
         switch t {
         case .descargas: return 0
         case .recup: return s.casos.count
-        case .borradas: return s.borradas.count
-        case .retiradas: return s.retiradas.count
         }
     }
 
@@ -277,8 +271,6 @@ struct VideotecaDownloaderView: View {
         switch tab {
         case .descargas: descargasPane
         case .recup: recupPane
-        case .borradas: borradasPane
-        case .retiradas: retiradasPane
         }
     }
 
@@ -343,56 +335,6 @@ struct VideotecaDownloaderView: View {
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(card)
-            }
-        }
-    }
-
-    private var borradasPane: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if s.borradas.isEmpty {
-                vacio("Cuando borres una canción en tu Mac, aparece acá si todavía está en YouTube Music. Nada se saca de allá hasta que lo confirmes.")
-            } else {
-                if s.borradas.count > 1 {
-                    topAction("Sacar todas de YT Music", destructive: true) {
-                        pregunta = Pregunta(titulo: "¿Las sacamos todas de tus listas de YouTube Music? Tus archivos del Mac no se tocan.",
-                                            boton: "Sacar todas", destructiva: true) { store.confirmar(.sacarYTM, ids: [], todas: true) }
-                    }
-                }
-                ForEach(s.borradas) { c in
-                    casoCard(title: c.title, artist: c.artist, extra: c.nota, url: c.fileURL,
-                             problema: "La sacaste de tu Mac. ¿También la sacamos de YouTube Music, o la dejamos allá sin volver a bajarla?") {
-                        accion("Sacar de YT Music", primary: false, destructive: true) {
-                            pregunta = Pregunta(titulo: "¿La sacamos de tus listas de YouTube Music? El archivo del Mac ya no está.",
-                                                boton: "Sacar", destructiva: true) { store.confirmar(.sacarYTM, ids: [c.id]) }
-                        }
-                        accion("Mantener en YT Music", primary: true) { store.confirmar(.mantenerYTM, ids: [c.id]) }
-                    }
-                }
-            }
-        }
-    }
-
-    private var retiradasPane: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if s.retiradas.isEmpty {
-                vacio("Si sacas una canción de YouTube Music y todavía está en tu Mac, aparece acá. Nada se mueve a la Papelera hasta que lo confirmes.")
-            } else {
-                if s.retiradas.count > 1 {
-                    topAction("Mover todas a la Papelera", destructive: true) {
-                        pregunta = Pregunta(titulo: "¿Movemos todas estas canciones a la Papelera del Mac? Las puedes recuperar desde ahí.",
-                                            boton: "Mover todas", destructiva: true) { store.confirmar(.papelera, ids: [], todas: true) }
-                    }
-                }
-                ForEach(s.retiradas) { c in
-                    casoCard(title: c.title, artist: c.artist, extra: c.nota, url: c.fileURL,
-                             problema: "Ya no está en tus listas de YouTube Music. ¿La movemos a la Papelera del Mac, o la dejamos acá?") {
-                        accion("Mover a la Papelera", primary: false, destructive: true) {
-                            pregunta = Pregunta(titulo: "¿La movemos a la Papelera del Mac? La puedes recuperar desde ahí.",
-                                                boton: "Mover a la Papelera", destructiva: true) { store.confirmar(.papelera, ids: [c.id]) }
-                        }
-                        accion("Mantener en Mac", primary: true) { store.confirmar(.mantenerMac, ids: [c.id]) }
-                    }
-                }
             }
         }
     }
