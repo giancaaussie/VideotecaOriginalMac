@@ -1,6 +1,14 @@
 import SwiftUI
 
+/// Entry point: `--block-apple-music` runs the headless Apple Music blocker (LaunchAgent), otherwise the normal app.
 @main
+enum VideotecaLauncher {
+    static func main() {
+        if CommandLine.arguments.contains("--block-apple-music") { AppleMusicBlocker.runHeadless() }
+        VideotecaApp.main()
+    }
+}
+
 struct VideotecaApp: App {
     @StateObject private var appCoordinator: AppCoordinator
     @NSApplicationDelegateAdaptor(AppDelegate.self)
@@ -15,6 +23,7 @@ struct VideotecaApp: App {
         // Before anything reads UserDefaults or opens the database.
         LegacyDataMigrator.runIfNeeded()
         AppDelegate.registerUserDefaultsDefaults()
+        AppleMusicBlocker.shared.start()
         _appCoordinator = StateObject(wrappedValue: AppCoordinator())
     }
     

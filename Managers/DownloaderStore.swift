@@ -253,9 +253,26 @@ enum DownloaderEngine {
     static let music = home.appendingPathComponent("Music")
     static let log = neo.appendingPathComponent("Logs/launchd.out.log")
     static let python = "/opt/homebrew/bin/python3"
-    static let descargar = neo.appendingPathComponent("descargar_faltantes.py")
-    static let recuperar = neo.appendingPathComponent("recuperar_ytm_caidas.py")
-    static let acciones = neo.appendingPathComponent("downloader_acciones.py")
+    /// Immutable code lives inside the app (Contents/Resources/Downloader); live data stays in `neo`.
+    /// Outside a bundle (debug), falls back to the project's Downloader folder, then to `neo`.
+    static let scripts: URL = {
+        let fm = FileManager.default
+        if let r = Bundle.main.resourceURL?.appendingPathComponent("Downloader", isDirectory: true),
+           fm.fileExists(atPath: r.appendingPathComponent("descargar_faltantes.py").path) { return r }
+        let dev = URL(fileURLWithPath: fm.currentDirectoryPath).appendingPathComponent("Downloader", isDirectory: true)
+        if fm.fileExists(atPath: dev.appendingPathComponent("descargar_faltantes.py").path) { return dev }
+        return neo
+    }()
+    /// Environment for every Python child: data dir, and bytecode cache outside the signed bundle.
+    static func pythonEnv(_ base: [String: String] = ProcessInfo.processInfo.environment) -> [String: String] {
+        var env = base
+        env["VIDEOTECA_DATA_DIR"] = neo.path
+        env["PYTHONPYCACHEPREFIX"] = neo.appendingPathComponent("__pycache__").path
+        return env
+    }
+    static let descargar = scripts.appendingPathComponent("descargar_faltantes.py")
+    static let recuperar = scripts.appendingPathComponent("recuperar_ytm_caidas.py")
+    static let acciones = scripts.appendingPathComponent("downloader_acciones.py")
     static let lock = neo.appendingPathComponent("descargar_faltantes.lock")
     static let pend = neo.appendingPathComponent("📋 Pendientes Recuperacion.json")
     static let pendMusica = neo.appendingPathComponent("📋 Pendientes De Música.json")
@@ -674,7 +691,7 @@ enum DownloaderEngine {
         p.executableURL = URL(fileURLWithPath: python)
         p.arguments = ["-u", script.path] + args
         p.currentDirectoryURL = neo
-        var env = ProcessInfo.processInfo.environment
+        var env = pythonEnv()
         env["PYTHONUNBUFFERED"] = "1"
         env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin")
         p.environment = env
@@ -701,7 +718,7 @@ enum DownloaderEngine {
         }
         lastFinderCheck = Date()
         finderLock.unlock()
-        let script = neo.appendingPathComponent("confirmar_borrados.py")
+        let script = scripts.appendingPathComponent("confirmar_borrados.py")
         guard FileManager.default.fileExists(atPath: script.path),
               let out = runCapture(python, [script.path, "--detectar-finder"], cwd: neo, timeout: 60),
               let line = out.split(separator: "\n").last,
@@ -759,6 +776,7 @@ enum DownloaderEngine {
         p.executableURL = URL(fileURLWithPath: exe)
         p.arguments = args
         if let cwd { p.currentDirectoryURL = cwd }
+        p.environment = pythonEnv()
         let outPipe = Pipe()
         p.standardOutput = outPipe
         p.standardError = FileHandle.nullDevice

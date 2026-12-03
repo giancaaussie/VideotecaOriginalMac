@@ -172,8 +172,7 @@ extension PlaylistManager {
 /// Logs to ~/Library/Application Support/Videoteca/Downloader/sync_likes.log; never blocks the UI.
 enum YouTubeMusicLikeSync {
     private static let pythonPath = "/opt/homebrew/bin/python3"
-    private static let scriptPath = (NSHomeDirectory() as NSString)
-        .appendingPathComponent("Library/Application Support/Videoteca/Downloader/sync_likes.py")
+    private static let scriptPath = DownloaderEngine.scripts.appendingPathComponent("sync_likes.py").path
 
     static func sync(trackPath: String, like: Bool) {
         let path = trackPath
@@ -187,6 +186,7 @@ enum YouTubeMusicLikeSync {
             let process = Process()
             process.executableURL = URL(fileURLWithPath: pythonPath)
             process.arguments = [scriptPath, "--rate", path, action]
+            process.environment = DownloaderEngine.pythonEnv()
             process.standardOutput = FileHandle.nullDevice
             process.standardError = FileHandle.nullDevice
             do {

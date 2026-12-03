@@ -37,8 +37,8 @@ final class VideotecaBellStore: ObservableObject {
     static let carpeta = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Application Support/Videoteca/Downloader", isDirectory: true)
     static let archivo = carpeta.appendingPathComponent("notificaciones.json")
-    static let script = carpeta.appendingPathComponent("notificaciones.py")
-    static let subir = carpeta.appendingPathComponent("subir_ytm_comet.py")
+    static let script = DownloaderEngine.scripts.appendingPathComponent("notificaciones.py")
+    static let subir = DownloaderEngine.scripts.appendingPathComponent("subir_ytm_comet.py")
 
     /// Status line per notice for «Subir a YT Music» (errors stay until the next try).
     @Published private(set) var estadoSubida: [String: String] = [:]

@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		55D0A1102FE4000100DA0002 /* Downloader in Resources */ = {isa = PBXBuildFile; fileRef = 55D0A1102FE4000100DA0001 /* Downloader */; };
 		552CE3E52FE3263900A5C93D /* Crescendo in Frameworks */ = {isa = PBXBuildFile; productRef = 552CE3E42FE3263900A5C93D /* Crescendo */; };
 		56E1D0EA2DB45B1A005F7001 /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 56E1D0EA2DB45B1A005F7002 /* WebKit.framework */; };
 		5590877F2DE0C078009E7719 /* VideotecaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5590877E2DE0C078009E7719 /* VideotecaApp.swift */; };
@@ -15,6 +16,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		55D0A1102FE4000100DA0001 /* Downloader */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Downloader; sourceTree = "<group>"; };
 		550F4A0E2DB45B1A005F794E /* Petrichor Dev.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Petrichor Dev.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		56E1D0EA2DB45B1A005F7002 /* WebKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WebKit.framework; path = System/Library/Frameworks/WebKit.framework; sourceTree = SDKROOT; };
 		550F4A3F2DB4786F005F794E /* .gitignore */ = {isa = PBXFileReference; lastKnownFileType = text; path = .gitignore; sourceTree = "<group>"; };
@@ -36,6 +38,7 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				"build-installer.sh",
+				"instalar-bloqueador.sh",
 			);
 			target = 550F4A0D2DB45B1A005F794E /* Petrichor */;
 		};
@@ -122,6 +125,7 @@
 				55F38A822DF8F2FC0028843B /* Configuration */,
 				55F38A842DF8F2FE0028843B /* Resources */,
 				55B57E742E19D73900E57EC3 /* Scripts */,
+				55D0A1102FE4000100DA0001 /* Downloader */,
 				550F4A3F2DB4786F005F794E /* .gitignore */,
 				55613A822E04A7230000E217 /* .swiftlint.yml */,
 				55593A412DE019E400640247 /* README.md */,
@@ -211,6 +215,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				55D0A1102FE4000100DA0002 /* Downloader in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
